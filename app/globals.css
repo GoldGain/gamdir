@@ -24,3 +24,16 @@ html, body {
 
 .gd-orb { animation: gd-drift 14s ease-in-out infinite; }
 .gd-float { animation: gd-float 6s ease-in-out infinite; }
+
+@keyframes gd-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.gd-marquee { animation: gd-marquee 26s linear infinite; }
+
+@keyframes gd-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(11,95,255,0.25); }
+  70% { box-shadow: 0 0 0 18px rgba(11,95,255,0); }
+  100% { box-shadow: 0 0 0 0 rgba(11,95,255,0); }
+}
+.gd-ring { animation: gd-pulse-ring 3.2s ease-out infinite; }
