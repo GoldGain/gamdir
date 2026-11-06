@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+:root {
+  --gd-blue: #0b5fff;
+  --gd-teal: #00c2a8;
+  --gd-ink: #0b1220;
+}
+
+html, body {
+  background: #ffffff;
+  color: var(--gd-ink);
+}
+
+@keyframes gd-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes gd-drift {
+  0% { transform: translate3d(0,0,0) scale(1); }
+  50% { transform: translate3d(24px,-18px,0) scale(1.08); }
+  100% { transform: translate3d(0,0,0) scale(1); }
+}
+
+.gd-orb { animation: gd-drift 14s ease-in-out infinite; }
+.gd-float { animation: gd-float 6s ease-in-out infinite; }
