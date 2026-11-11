@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Gamdir — AI training work, paid in USD",
+  title: "Gamdir | AI Task Network",
   description:
     "Gamdir connects verified AI trainers with US clients. Annotation, prompt engineering and RLHF work, paid in USD.",
 };

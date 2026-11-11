@@ -51,7 +51,7 @@ export function TaskCard({ title, category, description, pay, tier, locked }: Ta
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-900 text-white">🔒</div>
-            <h2 className="mt-4 text-[20px] font-semibold tracking-tight text-[#0b1220]">Access denied</h2>
+            <h2 className="mt-4 text-[20px] font-semibold tracking-tight text-[#0b1220]">Verification required</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-slate-600">
               You must be a verified AI professional to accept this task. Certification protects the quality of work
               delivered to our clients.
