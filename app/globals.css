@@ -1,39 +1,43 @@
 @import "tailwindcss";
 
 :root {
-  --gd-blue: #0b5fff;
-  --gd-teal: #00c2a8;
-  --gd-ink: #0b1220;
+  color-scheme: dark;
+  --gd-blue: #4f8cff;
+  --gd-teal: #26d6c2;
+  --gd-ink: #080e17;
+  --gd-panel: #101b2b;
 }
 
-html, body {
-  background: #ffffff;
-  color: var(--gd-ink);
+html {
+  scroll-behavior: smooth;
+  background: var(--gd-ink);
 }
 
-@keyframes gd-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
+body {
+  min-height: 100vh;
+  background: var(--gd-ink);
+  color: #f5f8fc;
+  font-family: Arial, Helvetica, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
-@keyframes gd-drift {
-  0% { transform: translate3d(0,0,0) scale(1); }
-  50% { transform: translate3d(24px,-18px,0) scale(1.08); }
-  100% { transform: translate3d(0,0,0) scale(1); }
+::selection {
+  background: rgba(79, 140, 255, .35);
+  color: white;
 }
 
-.gd-orb { animation: gd-drift 14s ease-in-out infinite; }
-.gd-float { animation: gd-float 6s ease-in-out infinite; }
-
-@keyframes gd-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
+:focus-visible {
+  outline: 2px solid #7eb6ff;
+  outline-offset: 3px;
 }
-.gd-marquee { animation: gd-marquee 26s linear infinite; }
 
-@keyframes gd-pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(11,95,255,0.25); }
-  70% { box-shadow: 0 0 0 18px rgba(11,95,255,0); }
-  100% { box-shadow: 0 0 0 0 rgba(11,95,255,0); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
-.gd-ring { animation: gd-pulse-ring 3.2s ease-out infinite; }

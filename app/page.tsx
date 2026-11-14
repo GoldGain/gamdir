@@ -1,137 +1,123 @@
-const CAPABILITIES = [
-  { title: "Data Annotation", body: "Image, text, audio and sensor labelling executed against written guidelines with measured agreement rates." },
-  { title: "Prompt Engineering", body: "Instruction design, red-teaming and compression reviews for production language systems." },
-  { title: "Model Evaluation", body: "RLHF ranking, hallucination detection and domain review against published rubrics." },
-];
-
-const PROCESS = [
-  { n: "01", title: "Apply", body: "Create an account. Applications are reviewed before portal access is granted." },
-  { n: "02", title: "Verify", body: "Submit a certification ID. It is checked against the issuing registry, not taken on trust." },
-  { n: "03", title: "Work", body: "Accept briefs matched to your verified tier and deliver against the client specification." },
-];
+import Image from "next/image";
+import Link from "next/link";
+import { AnimatedMetrics } from "@/components/animated-metrics";
 
 const STANDARDS = [
-  ["Credential verification", "Every contributor's certification is validated against the issuing registry before any task access."],
-  ["Defined rubrics", "Each brief ships with a written guideline and a pass criterion. Ambiguous cases are escalated, not guessed."],
-  ["Audit trail", "Submissions, reviews and decisions are recorded against the contributor and the brief."],
+  { n: "01", title: "Qualification before access", body: "Bring a verified certificate or demonstrate your judgment on a ten-task applied assessment. A submitted ID alone is never treated as proof." },
+  { n: "02", title: "Specific annotation standards", body: "Briefs are built around boundaries, labels, evidence, and edge cases—not vague instructions or referral-driven activity." },
+  { n: "03", title: "Honest task status", body: "A sample brief is visibly a sample. Live work, when available, must be backed by an actual client task and its stated rate." },
 ];
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-white text-[#0a1020]">
-      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <span className="text-[15px] font-semibold tracking-[-0.01em]">
-            gam<span className="text-[#0b5fff]">dir</span>
-          </span>
-          <nav className="hidden items-center gap-8 text-[13px] text-slate-600 md:flex">
-            <a href="#capabilities" className="hover:text-slate-900">Capabilities</a>
-            <a href="#process" className="hover:text-slate-900">Process</a>
-            <a href="#standards" className="hover:text-slate-900">Standards</a>
+    <main className="min-h-screen overflow-hidden bg-[#080e17] text-white">
+      <header className="relative z-30 border-b border-white/[.07] bg-[#080e17]/85 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
+          <Link href="/" className="flex items-center gap-2.5" aria-label="Gamdir home">
+            <span className="grid h-8 w-8 place-items-center rounded-lg border border-[#4f8cff]/35 bg-[#4f8cff]/10 text-[#83b2ff]" aria-hidden="true">
+              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none"><path d="M7 3H4v14h3M13 3h3v14h-3M7 10h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+            </span>
+            <span className="text-[15px] font-semibold tracking-[-.04em]">gamdir</span>
+          </Link>
+          <nav className="hidden items-center gap-8 text-xs text-slate-400 md:flex" aria-label="Main navigation">
+            <a href="#standard" className="transition hover:text-white">Standard</a>
+            <a href="#qualification" className="transition hover:text-white">Qualification</a>
+            <a href="#access" className="transition hover:text-white">Access policy</a>
           </nav>
-          <a href="/login" className="rounded-full bg-[#0a1020] px-5 py-2.5 text-[13px] font-medium text-white transition hover:bg-[#0b5fff]">
-            Access Portal
-          </a>
+          <div className="flex items-center gap-3">
+            <Link href="/login" className="hidden px-3 py-2 text-xs text-slate-300 transition hover:text-white sm:inline-flex">Sign in</Link>
+            <Link href="/signup" className="rounded-full border border-white/15 bg-white/[.04] px-4 py-2.5 text-xs font-medium text-white transition hover:border-[#4f8cff]/60 hover:bg-[#4f8cff]/10">Apply for access <span className="ml-1 text-[#7eb6ff]">↗</span></Link>
+          </div>
         </div>
       </header>
 
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(11,95,255,0.10),transparent_70%)]" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#0b5fff]/30 to-transparent" />
-        <div className="relative mx-auto max-w-4xl px-6 pb-24 pt-28 text-center sm:pt-36">
-          <p className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#0b5fff]" />
-            Enterprise AI data operations
-          </p>
-          <h1 className="mt-8 text-[clamp(34px,5.4vw,64px)] font-semibold leading-[1.03] tracking-[-0.03em]">
-            The Enterprise Standard for
-            <br className="hidden sm:block" />
-            <span className="bg-gradient-to-r from-[#0a1020] via-[#0b5fff] to-[#0a1020] bg-clip-text text-transparent">
-              {" "}AI Data Operations.
-            </span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-xl text-[15.5px] leading-relaxed text-slate-600">
-            Gamdir connects highly vetted professionals with US AI companies for data annotation, prompt engineering
-            and model evaluation.
-          </p>
-          <div className="mt-9 flex justify-center">
-            <a href="/signup" className="rounded-full bg-[#0b5fff] px-7 py-3.5 text-[14px] font-medium text-white shadow-[0_10px_30px_-12px_rgba(11,95,255,0.6)] transition hover:bg-[#0a54e0]">
-              Access Portal
-            </a>
-          </div>
-          <p className="mt-4 text-[12px] text-slate-500">Account review required before portal access.</p>
-        </div>
-      </section>
-
-      <section id="capabilities" className="border-y border-slate-200/80 bg-slate-50/60">
-        <div className="mx-auto max-w-6xl px-6 py-20">
-          <h2 className="max-w-2xl text-[clamp(24px,3.2vw,34px)] font-semibold tracking-[-0.02em]">
-            Three disciplines, one operating standard
-          </h2>
-          <div className="mt-10 grid gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 sm:grid-cols-3">
-            {CAPABILITIES.map((item) => (
-              <div key={item.title} className="bg-white p-7">
-                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[#0b5fff] to-[#0a1020]" />
-                <h3 className="mt-5 text-[15px] font-semibold tracking-[-0.01em]">{item.title}</h3>
-                <p className="mt-2 text-[13px] leading-relaxed text-slate-600">{item.body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="process" className="mx-auto max-w-6xl px-6 py-20">
-        <h2 className="max-w-2xl text-[clamp(24px,3.2vw,34px)] font-semibold tracking-[-0.02em]">
-          How engagement works
-        </h2>
-        <div className="mt-10 grid gap-8 sm:grid-cols-3">
-          {PROCESS.map((step) => (
-            <div key={step.n}>
-              <span className="text-[11px] font-semibold tracking-[0.14em] text-[#0b5fff]">{step.n}</span>
-              <h3 className="mt-2 text-[16px] font-semibold tracking-[-0.01em]">{step.title}</h3>
-              <p className="mt-2 text-[13px] leading-relaxed text-slate-600">{step.body}</p>
+      <section className="relative isolate min-h-[640px] overflow-hidden border-b border-white/[.07] sm:min-h-[700px]">
+        <Image src="/images/gamdir-team-hero.webp" alt="A diverse group of professionals reviewing a laptop together in a modern office" fill priority sizes="100vw" className="-z-20 object-cover object-[58%_center] opacity-65" />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#080e17_0%,rgba(8,14,23,.98)_22%,rgba(8,14,23,.78)_48%,rgba(8,14,23,.25)_100%)]" />
+        <div className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,#080e17_0%,transparent_45%,rgba(8,14,23,.3)_100%)]" />
+        <div className="mx-auto grid min-h-[640px] max-w-7xl items-center gap-10 px-5 py-16 sm:min-h-[700px] sm:px-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:py-20">
+          <div className="max-w-3xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#08101b]/55 px-3 py-1.5 text-[10px] uppercase tracking-[.16em] text-slate-300 backdrop-blur">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#26d6c2] shadow-[0_0_12px_#26d6c2]" />
+              A qualification-first annotation network
             </div>
+            <h1 className="mt-7 text-[clamp(42px,7vw,78px)] font-semibold leading-[.99] tracking-[-.055em]">Better AI starts<br className="hidden sm:block" /> with <span className="bg-gradient-to-r from-[#8ab8ff] via-[#56a4ff] to-[#36d7c5] bg-clip-text text-transparent">better judgment.</span></h1>
+            <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">A careful gateway to data annotation and model evaluation. Qualify with a verified credential or show your work on a demanding applied assessment.</p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link href="/signup" className="rounded-full bg-[#4f8cff] px-6 py-3.5 text-sm font-semibold text-[#07101a] shadow-[0_10px_40px_-14px_rgba(79,140,255,.85)] transition hover:bg-[#78aaff]">Create a free account <span className="ml-1.5">↗</span></Link>
+              <Link href="#qualification" className="rounded-full border border-white/15 bg-[#08101b]/40 px-6 py-3.5 text-sm font-medium text-white backdrop-blur transition hover:border-white/30">See the standard</Link>
+            </div>
+            <div className="mt-10 max-w-lg"><AnimatedMetrics /></div>
+            <p className="mt-4 text-[11px] text-slate-400">These are qualification rules—not activity, client-volume, or earnings claims.</p>
+          </div>
+          <div className="hidden lg:block">
+            <div className="ml-auto max-w-[310px] rounded-2xl border border-white/15 bg-[#0a1422]/70 p-5 shadow-2xl backdrop-blur-xl">
+              <p className="font-mono text-[10px] uppercase tracking-[.18em] text-[#7eb6ff]">Access protocol</p>
+              <div className="mt-5 space-y-3">
+                <div className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[.025] p-3"><span className="font-mono text-xs text-[#26d6c2]">A</span><span className="text-xs text-slate-200">Verified certificate</span><span className="ml-auto text-[10px] text-slate-500">registry check</span></div>
+                <div className="flex items-center gap-3 rounded-xl border border-[#4f8cff]/30 bg-[#4f8cff]/[.07] p-3"><span className="font-mono text-xs text-[#7eb6ff]">B</span><span className="text-xs text-slate-200">Applied assessment</span><span className="ml-auto text-[10px] text-slate-500">10 tasks</span></div>
+              </div>
+              <div className="mt-5 border-t border-white/10 pt-4 text-[11px] leading-5 text-slate-400">No access charges. No invite incentives. A sample brief is not paid work.</div>
+            </div>
+          </div>
+        </div>
+        <div className="pointer-events-none absolute bottom-0 left-0 h-px w-full bg-gradient-to-r from-transparent via-[#4f8cff]/70 to-transparent" />
+      </section>
+
+      <section id="standard" className="mx-auto grid max-w-7xl gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[.78fr_1.22fr] lg:gap-20 lg:py-28">
+        <div>
+          <p className="text-[10px] uppercase tracking-[.22em] text-[#7eb6ff]">The operating standard</p>
+          <h2 className="mt-4 max-w-lg text-3xl font-semibold leading-tight tracking-[-.04em] sm:text-4xl">Trust is earned at the edges.</h2>
+          <p className="mt-5 max-w-md text-sm leading-7 text-slate-400">Quality work depends on decisions that survive the difficult cases: partial objects, negation, uncertain speech, conflicting evidence, and subtle hallucinations.</p>
+          <div className="mt-8 overflow-hidden rounded-2xl border border-white/10">
+            <div className="relative h-52 sm:h-60">
+              <Image src="/images/gamdir-professional-card.webp" alt="A professional focused on laptop-based review work" fill sizes="(max-width: 768px) 100vw, 480px" className="object-cover object-center" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#080e17]/90 via-transparent to-transparent" />
+              <p className="absolute bottom-4 left-4 font-mono text-[9px] uppercase tracking-[.16em] text-white/80">Precision before volume</p>
+            </div>
+          </div>
+        </div>
+        <div className="divide-y divide-white/10 border-y border-white/10">
+          {STANDARDS.map((item) => (
+            <article key={item.n} className="grid gap-3 py-6 sm:grid-cols-[58px_1fr] sm:gap-6 sm:py-8">
+              <span className="font-mono text-xs text-[#26d6c2]">{item.n}</span>
+              <div><h3 className="text-base font-medium tracking-tight text-white">{item.title}</h3><p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">{item.body}</p></div>
+            </article>
           ))}
         </div>
       </section>
 
-      <section id="standards" className="border-t border-slate-200/80 bg-[#0a1020] text-white">
-        <div className="mx-auto grid max-w-6xl gap-12 px-6 py-20 lg:grid-cols-[0.9fr_1.1fr]">
-          <div>
-            <p className="text-[11px] uppercase tracking-[0.2em] text-[#7ea8ff]">Standards</p>
-            <h2 className="mt-3 text-[clamp(24px,3.2vw,34px)] font-semibold leading-tight tracking-[-0.02em]">
-              Verification is the product, not a formality
-            </h2>
-            <p className="mt-4 max-w-sm text-[13.5px] leading-relaxed text-slate-300">
-              Tasks are not public. Access is granted to contributors whose credentials have been checked, because
-              the work is delivered under client quality agreements.
-            </p>
+      <section id="qualification" className="border-y border-white/[.07] bg-[#0c1420]">
+        <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-24">
+          <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+            <div><p className="text-[10px] uppercase tracking-[.22em] text-[#7eb6ff]">Qualification</p><h2 className="mt-4 text-3xl font-semibold tracking-[-.04em] sm:text-4xl">Two routes. One bar.</h2></div>
+            <p className="max-w-md text-sm leading-6 text-slate-400">There is no paid shortcut and no referral route. The same quality gate applies to every contributor.</p>
           </div>
-          <div className="space-y-px overflow-hidden rounded-2xl bg-white/10">
-            {STANDARDS.map(([title, body]) => (
-              <div key={title} className="bg-[#0a1020] p-6">
-                <p className="text-[14px] font-medium">{title}</p>
-                <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">{body}</p>
-              </div>
-            ))}
+          <div className="mt-10 grid gap-4 md:grid-cols-2">
+            <article className="rounded-2xl border border-white/10 bg-[#0a121e] p-6 sm:p-8">
+              <span className="font-mono text-xs text-[#26d6c2]">01 / EXISTING CREDENTIAL</span><h3 className="mt-5 text-xl font-semibold">Bring verified proof.</h3>
+              <p className="mt-3 text-sm leading-6 text-slate-400">Submit a certificate ID and its issuer. Certalyx can be checked against its registry; other providers require an admin to verify the issuing record.</p>
+              <Link href="/signup" className="mt-7 inline-flex items-center gap-2 text-sm font-medium text-white hover:text-[#7eb6ff]">Start with a certificate <span aria-hidden="true">→</span></Link>
+            </article>
+            <article className="rounded-2xl border border-[#4f8cff]/30 bg-[radial-gradient(circle_at_top_right,rgba(79,140,255,.13),transparent_45%),#0a121e] p-6 sm:p-8">
+              <span className="font-mono text-xs text-[#7eb6ff]">02 / APPLIED ASSESSMENT</span><h3 className="mt-5 text-xl font-semibold">Show your annotation judgment.</h3>
+              <p className="mt-3 text-sm leading-6 text-slate-400">Ten synthetic, real-world-style tasks test tight boxes, exact spans, context, diarization, safety, and evidence-bounded evaluation.</p>
+              <div className="mt-6 flex gap-2 font-mono text-[11px] text-slate-300"><span className="rounded-lg border border-white/10 px-3 py-2">90% to pass</span><span className="rounded-lg border border-white/10 px-3 py-2">24h after a fail</span></div>
+              <Link href="/signup" className="mt-7 inline-flex items-center gap-2 text-sm font-medium text-white hover:text-[#7eb6ff]">Create a free account <span aria-hidden="true">→</span></Link>
+            </article>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-6 py-20 text-center">
-        <h2 className="text-[clamp(22px,3vw,32px)] font-semibold tracking-[-0.02em]">Apply for portal access</h2>
-        <p className="mx-auto mt-3 max-w-md text-[13.5px] leading-relaxed text-slate-600">
-          Accounts are reviewed individually. Certification is verified at onboarding, not claimed.
-        </p>
-        <a href="/signup" className="mt-7 inline-block rounded-full bg-[#0b5fff] px-7 py-3.5 text-[14px] font-medium text-white transition hover:bg-[#0a54e0]">
-          Access Portal
-        </a>
+      <section id="access" className="mx-auto grid max-w-7xl gap-8 px-5 py-20 sm:px-8 lg:grid-cols-[1fr_auto] lg:items-center lg:py-24">
+        <div><p className="text-[10px] uppercase tracking-[.22em] text-[#26d6c2]">Access policy</p><h2 className="mt-4 text-3xl font-semibold tracking-[-.04em] sm:text-4xl">Free to qualify. Clear about what follows.</h2><p className="mt-4 max-w-2xl text-sm leading-7 text-slate-400">Gamdir charges no fee to create an account, qualify, or view the current sample catalog. No referral program, invite rewards, or hidden access charges. The current catalog is sample material—not verified live client work—and no payment is promised by those examples.</p></div>
+        <Link href="/signup" className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3.5 text-sm font-semibold text-[#080e17] transition hover:bg-[#dce9ff]">Apply for access <span aria-hidden="true">↗</span></Link>
       </section>
 
-      <footer className="border-t border-slate-200/80">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-10 text-[12px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <span className="font-medium text-slate-700">gamdir</span>
-          <span>Enterprise AI data operations. Access by verification.</span>
+      <footer className="border-t border-white/[.07]">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-8 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <span className="font-semibold tracking-[-.02em] text-slate-300">gamdir</span>
+          <span>No task access fees · No referral program · Sample catalog only until live work is verified</span>
         </div>
       </footer>
     </main>
