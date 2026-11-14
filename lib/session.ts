@@ -2,10 +2,13 @@ import "server-only";
 
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { adminDb } from "@/lib/db";
 
 export const COOKIE = "gamdir_session";
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
 const DEVELOPMENT_ONLY_SECRET = "gamdir-local-development-only-change-me";
+
+type SessionClaims = { userId: string; sessionVersion: number };
 
 function sessionSecret() {
   const configured = process.env.GAMDIR_SESSION_SECRET;
@@ -23,32 +26,41 @@ export function hashPassword(password: string) {
 }
 
 export function verifyPassword(password: string, stored: string) {
-  const [salt, hash] = stored.split(":");
-  if (!salt || !hash) return false;
-  const candidate = crypto.scryptSync(password, salt, 64);
-  const original = Buffer.from(hash, "hex");
-  return original.length === candidate.length && crypto.timingSafeEqual(original, candidate);
+  try {
+    const [salt, hash] = stored.split(":");
+    if (!salt || !/^[0-9a-f]{32}$/.test(salt) || !/^[0-9a-f]{128}$/.test(hash ?? "")) return false;
+    const candidate = crypto.scryptSync(password, salt, 64);
+    const original = Buffer.from(hash, "hex");
+    return original.length === candidate.length && crypto.timingSafeEqual(original, candidate);
+  } catch {
+    return false;
+  }
 }
 
-export function signToken(userId: string) {
+export function signToken(userId: string, sessionVersion: number) {
   const now = Math.floor(Date.now() / 1000);
-  const body = Buffer.from(JSON.stringify({ uid: userId, iat: now, exp: now + TOKEN_TTL_SECONDS })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ uid: userId, ver: sessionVersion, iat: now, exp: now + TOKEN_TTL_SECONDS })).toString("base64url");
   const sig = crypto.createHmac("sha256", sessionSecret()).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
 
-export function readToken(token: string | undefined): string | null {
-  if (!token) return null;
+export function readToken(token: string | undefined): SessionClaims | null {
+  if (!token || token.length > 2048) return null;
   const [body, sig, extra] = token.split(".");
   if (!body || !sig || extra) return null;
-  const expected = crypto.createHmac("sha256", sessionSecret()).update(body).digest("base64url");
-  if (sig.length !== expected.length) return null;
-  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   try {
+    const expected = crypto.createHmac("sha256", sessionSecret()).update(body).digest("base64url");
+    if (sig.length !== expected.length) return null;
+    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
     const parsed = JSON.parse(Buffer.from(body, "base64url").toString());
     const now = Math.floor(Date.now() / 1000);
-    if (typeof parsed.uid !== "string" || typeof parsed.exp !== "number" || parsed.exp <= now || parsed.iat > now + 60) return null;
-    return parsed.uid;
+    if (
+      typeof parsed.uid !== "string" ||
+      !Number.isInteger(parsed.ver) || parsed.ver < 0 ||
+      typeof parsed.exp !== "number" || parsed.exp <= now ||
+      typeof parsed.iat !== "number" || parsed.iat > now + 60
+    ) return null;
+    return { userId: parsed.uid, sessionVersion: parsed.ver };
   } catch {
     return null;
   }
@@ -64,7 +76,33 @@ export function sessionCookieOptions() {
   };
 }
 
+export async function setSession(userId: string, expectedVersion?: number) {
+  const { data: account, error } = await adminDb()
+    .from("gamdir_accounts")
+    .select("email_verified_at,session_version")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !account || !account.email_verified_at) throw new Error("A verified Gamdir account is required to create a session.");
+  if (expectedVersion !== undefined && account.session_version !== expectedVersion) {
+    throw new Error("Account credentials changed during authentication.");
+  }
+  const jar = await cookies();
+  jar.set(COOKIE, signToken(userId, account.session_version), sessionCookieOptions());
+}
+
 export async function currentUserId() {
   const jar = await cookies();
-  return readToken(jar.get(COOKIE)?.value);
+  const claims = readToken(jar.get(COOKIE)?.value);
+  if (!claims) return null;
+  try {
+    const { data: account, error } = await adminDb()
+      .from("gamdir_accounts")
+      .select("email_verified_at,session_version")
+      .eq("id", claims.userId)
+      .maybeSingle();
+    if (error || !account || !account.email_verified_at || account.session_version !== claims.sessionVersion) return null;
+    return claims.userId;
+  } catch {
+    return null;
+  }
 }

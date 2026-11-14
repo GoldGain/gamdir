@@ -3,33 +3,47 @@
 import { redirect } from "next/navigation";
 import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
-import { ASSESSMENT_VERSION } from "@/lib/assessment";
 import { gradeAssessment } from "@/lib/assessment-grade";
 
 export async function submitAssessment(formData: FormData) {
   const userId = await currentUserId();
   if (!userId) redirect("/login");
-  const db = adminDb();
-  const { data: profile, error: profileError } = await db
-    .from("gamdir_profiles")
-    .select("tier_level")
-    .eq("id", userId)
-    .maybeSingle();
-  if (profileError) redirect("/dashboard/assessment?error=save");
-  if ((profile?.tier_level ?? 0) > 0) redirect("/dashboard");
+  const challengeId = String(formData.get("challenge_id") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(challengeId)) redirect("/dashboard/assessment?error=challenge");
 
-  const graded = gradeAssessment(formData);
-  const { error } = await db.rpc("submit_gamdir_assessment", {
+  const db = adminDb();
+  const [{ data: profile, error: profileError }, { data: challenge, error: challengeError }] = await Promise.all([
+    db.from("gamdir_profiles").select("tier_level").eq("id", userId).maybeSingle(),
+    db.from("gamdir_assessment_challenges").select("id,user_id,assessment_version,question_ids,status,expires_at").eq("id", challengeId).eq("user_id", userId).maybeSingle(),
+  ]);
+  if (profileError || challengeError) redirect("/dashboard/assessment?error=save");
+  if ((profile?.tier_level ?? 0) > 0) redirect("/dashboard");
+  if (!challenge || challenge.status !== "open" || Date.parse(challenge.expires_at) <= Date.now() || challenge.assessment_version !== "2026-11-v2" || !Array.isArray(challenge.question_ids)) {
+    redirect("/dashboard/assessment?error=challenge");
+  }
+
+  let graded: ReturnType<typeof gradeAssessment>;
+  try {
+    graded = gradeAssessment(challenge.question_ids, formData);
+  } catch {
+    redirect("/dashboard/assessment?error=config");
+  }
+
+  const { error } = await db.rpc("submit_gamdir_assessment_v2", {
     p_user_id: userId,
+    p_challenge_id: challenge.id,
     p_score: graded.score,
     p_answers: graded.answers,
-    p_version: ASSESSMENT_VERSION,
+    p_question_ids: challenge.question_ids,
+    p_version: challenge.assessment_version,
   });
-
   if (error) {
     if (error.message.includes("assessment_cooldown")) redirect("/dashboard/assessment?cooldown=1");
+    if (error.message.includes("assessment_review_pending")) redirect("/dashboard/assessment?result=pending_review");
+    if (error.message.includes("assessment_challenge_expired")) redirect("/dashboard/assessment?error=expired");
+    if (error.message.includes("assessment_challenge_invalid")) redirect("/dashboard/assessment?error=challenge");
     redirect("/dashboard/assessment?error=save");
   }
-  if (graded.passed) redirect("/dashboard?verified=assessment");
-  redirect("/dashboard/assessment?result=failed");
+
+  redirect(graded.passed ? "/dashboard/assessment?result=pending_review" : "/dashboard/assessment?result=failed");
 }

@@ -40,14 +40,21 @@ export async function reviewCertificate(formData: FormData) {
 export async function reviewAssessmentAttempt(formData: FormData) {
   const reviewerId = await adminIdentity();
   const id = String(formData.get("attempt_id") ?? "").trim();
+  const decision = String(formData.get("decision") ?? "");
   const note = String(formData.get("reviewer_note") ?? "").trim().slice(0, 600);
-  if (!id || note.length < 3) redirect("/admin?error=invalid");
-  const { error } = await adminDb().from("gamdir_assessment_attempts").update({
-    reviewer_note: note,
-    reviewed_by: reviewerId,
-    reviewed_at: new Date().toISOString(),
-  }).eq("id", id);
-  if (error) redirect("/admin?error=save");
+  if (!id || !["approved", "rejected"].includes(decision) || note.length < 12) redirect("/admin?error=assessment_note");
+
+  const { error } = await adminDb().rpc("review_gamdir_assessment_attempt", {
+    p_attempt_id: id,
+    p_reviewer_id: reviewerId,
+    p_decision: decision,
+    p_note: note,
+  });
+  if (error) {
+    if (error.message.includes("assessment_not_pending_review")) redirect("/admin?error=stale");
+    if (error.message.includes("admin_required")) redirect("/dashboard");
+    redirect("/admin?error=assessment_review");
+  }
   redirect("/admin?updated=assessment");
 }
 
