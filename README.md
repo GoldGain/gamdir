@@ -45,7 +45,7 @@ The tests check the 30-item bank, per-discipline question coverage, immediate-re
 
 SQL migrations live in `supabase/migrations`. RLS is enabled for the original account, profile, verification, category, task, submission, and payout tables, as well as assessment attempts, challenge/review records, and email-auth tokens. No public-client policies are added; privileged operations use server-only code and service-role-only transactional RPCs. Token consumption, password reset, assessment state, and administrator decisions are transactional. The legacy assessment RPC is neutralized so older deployments cannot unlock on a raw score.
 
-The canonical source is `GoldGain/gamdir` on `main`, connected to the existing Vercel project `gamdir`. Pushes to `main` should trigger its configured deployment. Confirm private environment-variable configuration, the deployment state, and `https://gamdir.com` behavior before treating a change as live.
+The canonical source is `GoldGain/gamdir` on `main`, connected to the existing Vercel project `gamdir`. Commit `79a1476` is deployed as Ready production deployment `dpl_FyKmhqs3bqWAgFh4kwdh9HxD4viu`; `gamdir.com` and `gamdir.vercel.app` are aliases and passed live route checks. The Git-triggered deployment is currently blocked by a Vercel account-configuration policy, so future changes may require a direct deployment or an owner-side policy fix.
 
 
 ## Abuse controls and response behavior
@@ -58,4 +58,9 @@ On Vercel, the IP bucket accepts only a single syntactically valid `X-Forwarded-
 The additional HMAC-bucket test checks email normalization and keeps the raw address out of the stored limiter key. Tests do not create applicant accounts, consume confirmation/reset tokens, send email, or issue payouts.
 
 
-Vercel project `gamdir.com` association is verified; check DNS and HTTPS after nameserver propagation. Do not report the current code as production-ready until the latest pushed commit has a Ready production deployment and live route checks pass.
+Vercel reports the `gamdir.com` project-domain record as verified, and the current production alias serves HTTPS successfully.
+
+
+## Verified release
+
+Commit `79a1476` is deployed to Production and Ready as `dpl_FyKmhqs3bqWAgFh4kwdh9HxD4viu`. Live smoke checks passed on both `https://gamdir.com` and the deployment hostname: public routes, robots, and sitemap returned 200; dashboard, verification, assessment, and admin routes redirected unauthenticated users to login. The custom domain serves HTTPS. Vercel's automatic Git-triggered deployment is blocked by an account-configuration policy; this release was deployed through the authorized Vercel project connection.
