@@ -12,15 +12,19 @@ async function adminIdentity() {
   return userId;
 }
 
+function clean(formData: FormData, key: string, max = 600) {
+  return String(formData.get(key) ?? "").trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
+}
+
 export async function reviewCertificate(formData: FormData) {
   const reviewerId = await adminIdentity();
-  const id = String(formData.get("verification_id") ?? "").trim();
-  const decision = String(formData.get("decision") ?? "");
-  const note = String(formData.get("reviewer_note") ?? "").trim().slice(0, 600);
+  const id = clean(formData, "verification_id", 80);
+  const decision = clean(formData, "decision", 20);
+  const note = clean(formData, "reviewer_note");
   const holderConfirmed = formData.get("holder_confirmed") === "on";
-  if (!id || !["approved", "rejected"].includes(decision)) redirect("/admin?error=invalid");
-  if (decision === "rejected" && note.length < 12) redirect("/admin?error=review_note");
-  if (decision === "approved" && (note.length < 30 || !note.toLowerCase().startsWith("identity source:") || !holderConfirmed)) redirect("/admin?error=identity_source");
+  if (!id || !["approved", "rejected"].includes(decision)) redirect("/admin?error=invalid#certificates");
+  if (decision === "rejected" && note.length < 12) redirect("/admin?error=review_note#certificates");
+  if (decision === "approved" && (note.length < 30 || !note.toLowerCase().startsWith("identity source:") || !holderConfirmed)) redirect("/admin?error=identity_source#certificates");
 
   const { error } = await adminDb().rpc("review_gamdir_certificate", {
     p_verification_id: id,
@@ -30,19 +34,19 @@ export async function reviewCertificate(formData: FormData) {
     p_holder_confirmed: holderConfirmed,
   });
   if (error) {
-    if (error.message.includes("verification_not_pending")) redirect("/admin?error=stale");
-    if (error.message.includes("identity") || error.message.includes("attestation")) redirect("/admin?error=identity_source");
-    redirect("/admin?error=review");
+    if (error.message.includes("verification_not_pending")) redirect("/admin?error=stale#certificates");
+    if (error.message.includes("identity") || error.message.includes("attestation")) redirect("/admin?error=identity_source#certificates");
+    redirect("/admin?error=review#certificates");
   }
-  redirect("/admin?updated=certificate");
+  redirect("/admin?updated=certificate#certificates");
 }
 
 export async function reviewAssessmentAttempt(formData: FormData) {
   const reviewerId = await adminIdentity();
-  const id = String(formData.get("attempt_id") ?? "").trim();
-  const decision = String(formData.get("decision") ?? "");
-  const note = String(formData.get("reviewer_note") ?? "").trim().slice(0, 600);
-  if (!id || !["approved", "rejected"].includes(decision) || note.length < 12) redirect("/admin?error=assessment_note");
+  const id = clean(formData, "attempt_id", 80);
+  const decision = clean(formData, "decision", 20);
+  const note = clean(formData, "reviewer_note");
+  if (!id || !["approved", "rejected"].includes(decision) || note.length < 12) redirect("/admin?error=assessment_note#assessments");
 
   const { error } = await adminDb().rpc("review_gamdir_assessment_attempt", {
     p_attempt_id: id,
@@ -51,40 +55,59 @@ export async function reviewAssessmentAttempt(formData: FormData) {
     p_note: note,
   });
   if (error) {
-    if (error.message.includes("assessment_not_pending_review")) redirect("/admin?error=stale");
+    if (error.message.includes("assessment_not_pending_review")) redirect("/admin?error=stale#assessments");
     if (error.message.includes("admin_required")) redirect("/dashboard");
-    redirect("/admin?error=assessment_review");
+    redirect("/admin?error=assessment_review#assessments");
   }
-  redirect("/admin?updated=assessment");
+  redirect("/admin?updated=assessment#assessments");
+}
+
+export async function setAccountStatus(formData: FormData) {
+  const reviewerId = await adminIdentity();
+  const id = clean(formData, "user_id", 80);
+  const nextStatus = clean(formData, "next_status", 20);
+  const note = clean(formData, "reviewer_note");
+  if (!id || !["active", "banned"].includes(nextStatus) || note.length < 12) redirect("/admin?error=account_note#users");
+
+  const { error } = await adminDb().rpc("admin_set_gamdir_account_status", {
+    p_admin_id: reviewerId,
+    p_target_user_id: id,
+    p_status: nextStatus,
+    p_note: note,
+  });
+  if (error) {
+    if (error.message.includes("admin_account_protected") || error.message.includes("admin_cannot_change_own_status")) redirect("/admin?error=protected#users");
+    if (error.message.includes("account_status_unchanged")) redirect("/admin?error=stale#users");
+    if (error.message.includes("admin_required")) redirect("/dashboard");
+    redirect("/admin?error=account_status#users");
+  }
+  redirect(`/admin?updated=${nextStatus === "banned" ? "banned" : "unbanned"}#users`);
 }
 
 export async function updatePayoutStatus(formData: FormData) {
   const reviewerId = await adminIdentity();
-  const id = String(formData.get("payout_id") ?? "").trim();
-  const nextStatus = String(formData.get("next_status") ?? "");
-  const reference = String(formData.get("provider_reference") ?? "").trim().slice(0, 200);
-  const note = String(formData.get("reviewer_note") ?? "").trim().slice(0, 600);
-  if (!id || !["approved", "rejected", "paid"].includes(nextStatus)) redirect("/admin?error=invalid");
+  const id = clean(formData, "payout_id", 80);
+  const nextStatus = clean(formData, "next_status", 20);
+  const reference = clean(formData, "provider_reference", 200);
+  const note = clean(formData, "reviewer_note");
+  if (!id || !["approved", "rejected", "paid"].includes(nextStatus) || note.length < 12) redirect("/admin?error=payout_note#payouts");
+  if (nextStatus === "paid" && reference.length < 4) redirect("/admin?error=reference#payouts");
 
-  const db = adminDb();
-  const { data: payout, error: lookupError } = await db.from("gamdir_payouts").select("id,status").eq("id", id).maybeSingle();
-  if (lookupError) redirect("/admin?error=save");
-  if (!payout) redirect("/admin?error=stale");
-  const allowed = (payout.status === "pending" && ["approved", "rejected"].includes(nextStatus)) || (payout.status === "approved" && nextStatus === "paid");
-  if (!allowed) redirect("/admin?error=transition");
-  if (nextStatus === "paid" && reference.length < 4) redirect("/admin?error=reference");
-
-  const update: Record<string, string | null> = {
-    status: nextStatus,
-    reviewed_by: reviewerId,
-    reviewed_at: new Date().toISOString(),
-    reviewer_note: note || null,
-  };
-  if (nextStatus === "paid") {
-    update.provider_reference = reference;
-    update.paid_at = new Date().toISOString();
+  const { error } = await adminDb().rpc("admin_review_gamdir_payout", {
+    p_admin_id: reviewerId,
+    p_payout_id: id,
+    p_next_status: nextStatus,
+    p_provider_reference: reference,
+    p_note: note,
+  });
+  if (error) {
+    const message = error.message ?? "";
+    if (message.includes("payout_transition_invalid")) redirect("/admin?error=transition#payouts");
+    if (message.includes("payout_reference_required")) redirect("/admin?error=reference#payouts");
+    if (message.includes("payout_insufficient_wallet")) redirect("/admin?error=wallet#payouts");
+    if (message.includes("admin_required")) redirect("/dashboard");
+    if (message.includes("payout_not_found")) redirect("/admin?error=stale#payouts");
+    redirect("/admin?error=payout_save#payouts");
   }
-  const { data: changed, error } = await db.from("gamdir_payouts").update(update).eq("id", id).eq("status", payout.status).select("id").maybeSingle();
-  if (error || !changed) redirect("/admin?error=save");
-  redirect("/admin?updated=payout");
+  redirect("/admin?updated=payout#payouts");
 }

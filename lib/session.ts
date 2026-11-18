@@ -79,10 +79,10 @@ export function sessionCookieOptions() {
 export async function setSession(userId: string, expectedVersion?: number) {
   const { data: account, error } = await adminDb()
     .from("gamdir_accounts")
-    .select("email_verified_at,session_version")
+    .select("email_verified_at,session_version,status")
     .eq("id", userId)
     .maybeSingle();
-  if (error || !account || !account.email_verified_at) throw new Error("A verified Gamdir account is required to create a session.");
+  if (error || !account || account.status !== "active" || !account.email_verified_at) throw new Error("An active verified Gamdir account is required to create a session.");
   if (expectedVersion !== undefined && account.session_version !== expectedVersion) {
     throw new Error("Account credentials changed during authentication.");
   }
@@ -97,10 +97,10 @@ export async function currentUserId() {
   try {
     const { data: account, error } = await adminDb()
       .from("gamdir_accounts")
-      .select("email_verified_at,session_version")
+      .select("email_verified_at,session_version,status")
       .eq("id", claims.userId)
       .maybeSingle();
-    if (error || !account || !account.email_verified_at || account.session_version !== claims.sessionVersion) return null;
+    if (error || !account || account.status !== "active" || !account.email_verified_at || account.session_version !== claims.sessionVersion) return null;
     return claims.userId;
   } catch {
     return null;

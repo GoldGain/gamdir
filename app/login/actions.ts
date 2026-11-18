@@ -33,7 +33,7 @@ export async function signIn(formData: FormData) {
   try {
     const result = await adminDb()
       .from("gamdir_accounts")
-      .select("id,email,password_hash,email_verified_at,session_version")
+      .select("id,email,password_hash,email_verified_at,session_version,status")
       .eq("email", email)
       .maybeSingle();
     if (result.error) redirect("/login?error=unavailable");
@@ -44,6 +44,7 @@ export async function signIn(formData: FormData) {
 
   const passwordMatches = verifyPassword(password, account?.password_hash ?? DUMMY_PASSWORD_HASH);
   if (!account || !passwordMatches) redirect("/login?error=credentials");
+  if (account.status !== "active") redirect("/login?error=credentials");
 
   if (!account.email_verified_at) {
     after(async () => {
@@ -57,6 +58,7 @@ export async function signIn(formData: FormData) {
   } catch {
     redirect("/login?error=credentials");
   }
-  const { data: profile } = await adminDb().from("gamdir_profiles").select("tier_level").eq("id", account.id).maybeSingle();
+  const { data: profile } = await adminDb().from("gamdir_profiles").select("tier_level,role").eq("id", account.id).maybeSingle();
+  if (profile?.role === "admin") redirect("/admin");
   redirect((profile?.tier_level ?? 0) > 0 ? "/dashboard" : "/dashboard/verify");
 }

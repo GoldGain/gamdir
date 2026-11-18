@@ -1,0 +1,48 @@
+"use client";
+
+import { useState } from "react";
+import { savePayoutMethod } from "@/app/dashboard/payouts/actions";
+
+type Method = "Wise" | "Bank" | "Airtm";
+
+const inputClass = "mt-2 w-full rounded-xl border border-white/10 bg-[#0b1523] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-[#26d6c2]";
+const labelClass = "block text-xs leading-5 text-slate-300";
+
+export function PayoutMethodForm() {
+  const [method, setMethod] = useState<Method>("Wise");
+
+  return (
+    <form action={savePayoutMethod} className="space-y-5">
+      <label className={labelClass}>
+        Withdrawal method
+        <select name="method_type" value={method} onChange={(event) => setMethod(event.target.value as Method)} className={inputClass}>
+          <option value="Wise">Wise</option>
+          <option value="Bank">Bank Account</option>
+          <option value="Airtm">Airtm</option>
+        </select>
+      </label>
+
+      {method === "Wise" && <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className="sr-only">Wise account details</legend>
+        <label className={labelClass}>Wise email address<input className={inputClass} name="wise_email" type="email" autoComplete="email" maxLength={254} required /></label>
+        <label className={labelClass}>Full name (as on Wise account)<input className={inputClass} name="wise_full_name" autoComplete="name" minLength={2} maxLength={150} required /></label>
+      </fieldset>}
+
+      {method === "Bank" && <fieldset className="grid gap-4 sm:grid-cols-2">
+        <legend className="sr-only">Bank account details</legend>
+        <label className={labelClass}>Bank name<input className={inputClass} name="bank_name" autoComplete="organization" minLength={2} maxLength={120} required /></label>
+        <label className={labelClass}>Account number<input className={inputClass} name="account_number" autoComplete="off" inputMode="numeric" minLength={4} maxLength={34} required /></label>
+        <label className={labelClass}>Account name<input className={inputClass} name="account_name" autoComplete="name" minLength={2} maxLength={150} required /></label>
+        <label className={labelClass}>Branch / SWIFT code<input className={inputClass} name="branch_swift" autoComplete="off" minLength={2} maxLength={35} required /></label>
+      </fieldset>}
+
+      {method === "Airtm" && <fieldset>
+        <legend className="sr-only">Airtm account details</legend>
+        <label className={labelClass}>Airtm email address<input className={inputClass} name="airtm_email" type="email" autoComplete="email" maxLength={254} required /></label>
+      </fieldset>}
+
+      <p className="text-[11px] leading-5 text-slate-500">Details are encrypted before storage. Updating this preference will not change the destination on a withdrawal request already in review.</p>
+      <button type="submit" className="rounded-full bg-[#26d6c2] px-5 py-3 text-sm font-semibold text-[#07120f] transition hover:bg-[#64e7d6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#26d6c2]">Save payout method</button>
+    </form>
+  );
+}
