@@ -60,5 +60,5 @@ export async function signIn(formData: FormData) {
   }
   const { data: profile } = await adminDb().from("gamdir_profiles").select("tier_level,role").eq("id", account.id).maybeSingle();
   if (profile?.role === "admin") redirect("/admin");
-  redirect((profile?.tier_level ?? 0) > 0 ? "/dashboard" : "/dashboard/verify");
+  redirect("/dashboard");
 }

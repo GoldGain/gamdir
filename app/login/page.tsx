@@ -33,7 +33,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="mt-4 text-[11px] text-slate-500">No platform fees or referral earnings.</p>
         </div>
       </section>
-      <aside className="relative hidden border-l border-white/[.07] bg-[#0c1420] lg:flex lg:items-end lg:p-14"><div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(79,140,255,.16),transparent_34%)]"/><div className="relative max-w-md"><p className="font-mono text-[10px] uppercase tracking-[.18em] text-[#26d6c2]">Verified contributors</p><h2 className="mt-5 text-3xl font-semibold leading-tight tracking-[-.04em]">Clear criteria. Honest task status.</h2><p className="mt-4 text-sm leading-7 text-slate-400">Your account reaches the task board only after a verified credential or an admin-approved assessment. The current catalog is sample content, not paid client work.</p></div></aside>
+      <aside className="relative hidden border-l border-white/[.07] bg-[#0c1420] lg:flex lg:items-end lg:p-14"><div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(79,140,255,.16),transparent_34%)]"/><div className="relative max-w-md"><p className="font-mono text-[10px] uppercase tracking-[.18em] text-[#26d6c2]">Verified contributors</p><h2 className="mt-5 text-3xl font-semibold leading-tight tracking-[-.04em]">Clear criteria. Honest task status.</h2><p className="mt-4 text-sm leading-7 text-slate-400">Browse the marketplace after signing in. Opening tasks requires approved documents followed by an approved assessment. The current catalog is unpaid practice content.</p></div></aside>
     </main>
   );
 }

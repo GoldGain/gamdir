@@ -8,8 +8,8 @@ type Method = "Wise" | "Bank" | "Airtm";
 const inputClass = "mt-2 w-full rounded-xl border border-white/10 bg-[#0b1523] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-[#26d6c2]";
 const labelClass = "block text-xs leading-5 text-slate-300";
 
-export function PayoutMethodForm() {
-  const [method, setMethod] = useState<Method>("Wise");
+export function PayoutMethodForm({ savedMethod }: { savedMethod?: string | null }) {
+  const [method, setMethod] = useState<Method>(savedMethod === "Bank" || savedMethod === "Airtm" ? savedMethod : "Wise");
 
   return (
     <form action={savePayoutMethod} className="space-y-5">
@@ -41,7 +41,7 @@ export function PayoutMethodForm() {
         <label className={labelClass}>Airtm email address<input className={inputClass} name="airtm_email" type="email" autoComplete="email" maxLength={254} required /></label>
       </fieldset>}
 
-      <p className="text-[11px] leading-5 text-slate-500">Details are encrypted before storage. Updating this preference will not change the destination on a withdrawal request already in review.</p>
+      <p className="text-[11px] leading-5 text-slate-500">Details are encrypted before storage and are never pre-filled here. To update a method, enter all its details again. This will not change the destination on a withdrawal request already in review.</p>
       <button type="submit" className="rounded-full bg-[#26d6c2] px-5 py-3 text-sm font-semibold text-[#07120f] transition hover:bg-[#64e7d6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#26d6c2]">Save payout method</button>
     </form>
   );

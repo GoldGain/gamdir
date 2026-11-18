@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 
 const METRICS = [
-  { value: 10, suffix: "", label: "applied tasks" },
-  { value: 90, suffix: "%", label: "passing score" },
+  { value: 10, suffix: "", label: "assessment questions" },
+  { value: 80, suffix: "%", label: "passing score" },
   { value: 24, suffix: "h", label: "failed-attempt lockout" },
 ];
 

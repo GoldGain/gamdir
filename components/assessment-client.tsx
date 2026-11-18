@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import type { AssessmentQuestion } from "@/lib/assessment";
-import { BoxAnnotator } from "@/components/box-annotator";
 import { submitAssessment } from "@/app/dashboard/assessment/actions";
 
 type Props = {
@@ -37,15 +36,7 @@ export function AssessmentClient({ challengeId, expiresAt, questions, cooldownUn
   function refreshProgress() {
     const form = formRef.current;
     if (!form) return;
-    setAnswered(questions.filter((question) => {
-      if (question.kind === "multi" || question.kind === "single") return Boolean(form.querySelector(`input[name="answer_${question.id}"]:checked`));
-      if (question.kind === "box") return ["x", "y", "width", "height"].every((key) => {
-        const field = form.querySelector<HTMLInputElement>(`input[name="box_${question.id}_${key}"]`);
-        return Boolean(field?.value) && Number(field?.value) > 0;
-      });
-      const field = form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="answer_${question.id}"]`);
-      return Boolean(field?.value.trim());
-    }).length);
+    setAnswered(questions.filter((question) => Boolean(form.querySelector(`input[name="answer_${question.id}"]:checked`))).length);
   }
 
   return (
@@ -60,7 +51,7 @@ export function AssessmentClient({ challengeId, expiresAt, questions, cooldownUn
       )}
       {result === "failed" && (
         <div className="mb-6 rounded-2xl border border-amber-300/20 bg-amber-400/10 p-5 text-sm text-amber-100">
-          You scored {previousScore ?? 0}/10. The qualification standard is 9/10. A failed attempt starts a 24-hour lockout; immediate retakes are blocked.
+          You scored {previousScore ?? 0}/10. The qualification standard is 8/10. A failed attempt starts a 24-hour lockout; immediate retakes are blocked.
         </div>
       )}
       {cooldownUntil && Date.parse(cooldownUntil) > Date.now() ? (
@@ -94,14 +85,11 @@ export function AssessmentClient({ challengeId, expiresAt, questions, cooldownUn
               <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-300">{question.prompt}</p>
               {question.helper && <p className="mt-3 text-xs leading-5 text-slate-400">{question.helper}</p>}
 
-              {question.kind === "single" && <div className="mt-5 grid gap-2">{question.options?.map((option) => <label key={option.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/8 bg-[#0c1624] px-4 py-3 text-sm text-slate-200 transition hover:border-[#4f8cff]/45 has-[:checked]:border-[#4f8cff]/70 has-[:checked]:bg-[#4f8cff]/10"><input type="radio" name={`answer_${question.id}`} value={option.id} className="mt-1 accent-[#4f8cff]" /><span>{option.label}</span></label>)}</div>}
-              {question.kind === "multi" && <div className="mt-5 grid gap-2 sm:grid-cols-2">{question.options?.map((option) => <label key={option.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/8 bg-[#0c1624] px-4 py-3 text-sm text-slate-200 transition hover:border-[#4f8cff]/45 has-[:checked]:border-[#4f8cff]/70 has-[:checked]:bg-[#4f8cff]/10"><input type="checkbox" name={`answer_${question.id}`} value={option.id} className="mt-1 accent-[#4f8cff]" /><span>{option.label}</span></label>)}</div>}
-              {question.kind === "text" && <input name={`answer_${question.id}`} type="text" maxLength={500} autoComplete="off" className="mt-5 w-full rounded-xl border border-white/10 bg-[#0c1624] px-4 py-3 font-mono text-sm text-white outline-none focus:border-[#4f8cff]" />}
-              {question.kind === "box" && <BoxAnnotator questionId={question.id} scene={question.scene} onChange={() => requestAnimationFrame(refreshProgress)} />}
+              {question.kind === "single" && <div className="mt-5 grid gap-2">{question.options?.map((option) => <label key={option.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/8 bg-[#0c1624] px-4 py-3 text-sm text-slate-200 transition hover:border-[#4f8cff]/45 has-[:checked]:border-[#4f8cff]/70 has-[:checked]:bg-[#4f8cff]/10"><input type="radio" required name={`answer_${question.id}`} value={option.id} className="mt-1 accent-[#4f8cff]" /><span>{option.label}</span></label>)}</div>}
             </motion.fieldset>
           ))}
-          <div className="rounded-2xl border border-[#4f8cff]/20 bg-[#4f8cff]/[.07] p-5 text-sm leading-6 text-slate-300">Passing requires at least <strong className="text-white">9 of 10</strong> correct. A failed attempt locks the assessment for 24 hours. A passing result remains pending until an administrator approves it. Your synthetic responses and score are stored for authorized review.</div>
-          <button type="submit" disabled={answered !== questions.length} className="w-full rounded-full bg-[#4f8cff] px-6 py-3.5 text-sm font-semibold text-[#07101a] transition hover:bg-[#74a8ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7eb6ff] disabled:cursor-not-allowed disabled:opacity-40">{answered === questions.length ? "Submit for qualification review" : `Complete all ten tasks to submit · ${answered}/10`}</button>
+          <div className="rounded-2xl border border-[#4f8cff]/20 bg-[#4f8cff]/[.07] p-5 text-sm leading-6 text-slate-300">Passing requires at least <strong className="text-white">8 of 10</strong> correct. A failed attempt locks the assessment for 24 hours. A passing result remains pending until an administrator approves it. Your synthetic responses and score are stored for authorized review.</div>
+          <button type="submit" disabled={questions.length !== 10 || answered !== 10} className="w-full rounded-full bg-[#4f8cff] px-6 py-3.5 text-sm font-semibold text-[#07101a] transition hover:bg-[#74a8ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7eb6ff] disabled:cursor-not-allowed disabled:opacity-40">{answered === questions.length ? "Submit for qualification review" : `Complete all ten tasks to submit · ${answered}/10`}</button>
         </form>
       )}
     </div>

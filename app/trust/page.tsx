@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 const facts = [
   ["No access fees or referrals", "Creating an account, taking the assessment, and viewing the sample catalog are free. Gamdir has no referral reward or invite-based earning scheme."],
   ["Certificate review is more than an ID", "Registry status and applicant identity are separate checks. A certificate stays pending until an authorized administrator independently verifies the issuer and holder match."],
-  ["A passing assessment waits for a person", "A 9/10 score is queued for admin review; it does not automatically unlock the board. Failed attempts have a 24-hour cooldown."],
+  ["A passing assessment waits for a person", "After document approval, a score of at least 8/10 is queued for admin review; it does not automatically unlock tasks. Failed attempts have a 24-hour cooldown."],
   ["No fabricated reviews or ratings", "This site does not publish invented testimonials, star scores, client logos, or endorsement claims. Genuine public feedback may be added only with permission and a verifiable source."],
 ];
 

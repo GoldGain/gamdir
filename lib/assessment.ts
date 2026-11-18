@@ -23,9 +23,8 @@ export type AssessmentQuestion = {
   scene?: "vehicle" | "parcel" | "pedestrian";
 };
 
-export const ASSESSMENT_VERSION = "2026-11-v2";
+export const ASSESSMENT_VERSION = "2026-11-v3";
 export const ASSESSMENT_GROUPS: AssessmentGroup[] = [
-  "visual_boundary",
   "visibility",
   "medical_entities",
   "clinical_scope",
@@ -38,7 +37,7 @@ export const ASSESSMENT_GROUPS: AssessmentGroup[] = [
 ];
 
 // Public prompt bank only. Correct answers are held in the Vercel environment, never in source control.
-export const ASSESSMENT_BANK: AssessmentQuestion[] = [
+const ORIGINAL_BANK: AssessmentQuestion[] = [
   {
     id: "v2_box_vehicle", group: "visual_boundary", discipline: "Image annotation", title: "Tight vehicle boundary",
     prompt: "Draw one tight rectangle around the entire blue sedan. Include both mirrors and the visible tires; exclude the ground shadow, road, and surrounding pavement.",
@@ -323,5 +322,35 @@ export const ASSESSMENT_BANK: AssessmentQuestion[] = [
     ],
   },
 ];
+
+// Preserve the existing private keyset's IDs and values. Multi-select keys remain
+// arrays of the original option IDs, represented by a single combination choice.
+const COMBINATIONS: Record<string, string[][]> = {
+  v2_med_active: [["warfarin", "metoprolol"], ["warfarin", "aspirin"], ["ibuprofen", "lisinopril"], ["aspirin", "metoprolol"]],
+  v2_med_dose: [["amoxicillin", "amlodipine"], ["azithromycin", "amlodipine"], ["amoxicillin", "prednisone"], ["azithromycin", "prednisone"]],
+  v2_privacy_direct: [["name", "dob", "phone", "case"], ["name", "phone"], ["name", "dob", "phone", "case", "asthma"], ["dob", "asthma", "negative"]],
+  v2_privacy_mixed: [["name_initial", "email", "record"], ["email", "weekday"], ["name_initial", "email", "weekday", "record"], ["record", "routine"]],
+  v2_privacy_quote: [["person_name", "phone"], ["person_name", "badge", "phone"], ["badge", "please_call"], ["phone", "please_call"]],
+};
+const OCR_CHOICES: Record<string, string[]> = {
+  v2_ocr_invoice: ["B10-008", "BIO-008", "B10-OO8", "B1O-008"],
+  v2_ocr_serial: ["rn42-QO7", "m42-QO7", "rn42-Q07", "RN42-QO7"],
+  v2_ocr_lot: ["l0O-00l", "10O-001", "lOO-00l", "l0O-001"],
+};
+
+export const ASSESSMENT_BANK: AssessmentQuestion[] = ORIGINAL_BANK.filter((question) => question.kind !== "box").map((question) => {
+  if (question.kind === "multi") {
+    const choices = COMBINATIONS[question.id];
+    if (!choices || !question.options) throw new Error(`Missing multiple-choice conversion: ${question.id}`);
+    const labels = new Map(question.options.map((option) => [option.id, option.label]));
+    return { ...question, kind: "single", helper: "Choose the one complete set that matches the instructions.", options: choices.map((ids) => ({ id: ids.join("|"), label: ids.map((id) => labels.get(id) ?? id).join("; ") })) };
+  }
+  if (question.kind === "text") {
+    const choices = OCR_CHOICES[question.id];
+    if (!choices) throw new Error(`Missing OCR choice conversion: ${question.id}`);
+    return { ...question, kind: "single", helper: "Choose the exact transcription.", options: choices.map((id) => ({ id, label: id })) };
+  }
+  return question;
+});
 
 export const ASSESSMENT_BANK_BY_ID = new Map(ASSESSMENT_BANK.map((question) => [question.id, question]));
