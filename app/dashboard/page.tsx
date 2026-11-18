@@ -9,6 +9,7 @@ import { VerificationModalProvider } from "@/components/verification-modal";
 import { adminDb } from "@/lib/db";
 import { getReviewReadiness } from "@/lib/review-readiness";
 import { currentUserId } from "@/lib/session";
+import { WorkerRail } from "@/components/worker-workspace";
 
 export const metadata: Metadata = { title: "Contributor dashboard", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
@@ -68,6 +69,15 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Live listings</p><p className="mt-3 text-3xl font-semibold tracking-tight">{taskLoadError ? "—" : allLive}</p><p className="mt-2 text-[11px] text-slate-500">Open non-sample listings</p></div>
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Qualification</p><p className={`mt-4 text-sm font-semibold ${qualification.qualified ? "text-[#8de7d9]" : "text-amber-200"}`}>{qualification.unavailable ? "Status unavailable" : qualification.qualified ? "Approved" : "Verification needed"}</p><p className="mt-3 text-[11px] text-slate-500">{qualification.qualified ? "Documents & assessment approved" : "Required to open a brief"}</p></div>
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Payout settings</p><p className="mt-4 text-sm font-semibold text-slate-200">Your preferences</p><Link href="/dashboard/payouts" className="mt-3 inline-block text-[11px] font-medium text-[#86e7d8] hover:underline">Manage payout method ↗</Link></div>
+      </div>
+      <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_280px]">
+        <section className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5 sm:p-6" aria-label="Qualification progress">
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Progress checklist</p><h2 className="mt-2 text-lg font-semibold">Know what is unlocked</h2></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3">
+            {[{ label: "Documents", done: qualification.qualified, detail: qualification.qualified ? "Approved" : "Review current status", href: "/dashboard/verify" }, { label: "Assessment", done: qualification.qualified, detail: qualification.qualified ? "Approved" : "8/10 + admin review", href: "/dashboard/learning" }, { label: "Brief access", done: qualification.qualified, detail: qualification.qualified ? "Reauthorized per brief" : "Locked until qualified", href: "/dashboard#marketplace" }].map((step) => <Link key={step.label} href={step.href} className="rounded-lg border border-white/10 bg-[#0b1523] p-4 hover:border-[#5be0cd]/30"><div className="flex items-center justify-between gap-2"><span className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-semibold ${step.done ? "bg-[#5be0cd] text-[#09211e]" : "border border-white/15 text-slate-500"}`}>{step.done ? "✓" : "·"}</span><span className="text-[10px] text-slate-500">↗</span></div><p className="mt-4 text-sm font-medium text-white">{step.label}</p><p className="mt-1 text-[11px] leading-5 text-slate-500">{step.detail}</p></Link>)}
+          </div>
+        </section>
+        <WorkerRail qualification={qualification} nextHref={qualification.qualified ? "#marketplace" : "/dashboard/verify"} nextLabel={qualification.qualified ? "Open marketplace" : "Continue qualification"} />
       </div>
       {!qualification.qualified && <div className="mt-5 flex flex-col justify-between gap-4 rounded-xl border border-[#5be0cd]/15 bg-[#12302e]/35 p-5 sm:flex-row sm:items-center"><div><p className="text-sm font-semibold text-white">{qualification.unavailable ? "Qualification status could not be confirmed" : "Ready to open a brief?"}</p><p className="mt-1 text-xs leading-5 text-slate-400">{qualification.unavailable ? "You can still browse. Brief details stay locked until your status can be confirmed." : "Browse freely now. Complete document review and the assessment to unlock brief details."}</p></div><Link href="/dashboard/verify" className="shrink-0 text-sm font-medium text-[#8de7d9] hover:text-white">View verification steps →</Link></div>}
       <section id="marketplace" className="scroll-mt-6 pt-12">

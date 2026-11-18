@@ -46,6 +46,7 @@ export async function submitAssessment(formData: FormData) {
     if (error.message.includes("documents_not_approved")) redirect("/dashboard/verify?error=documents");
     if (error.message.includes("assessment_cooldown")) redirect("/dashboard/assessment?cooldown=1");
     if (error.message.includes("assessment_review_pending")) redirect("/dashboard/assessment?result=pending_review");
+    if (error.message.includes("assessment_challenge_expired_or_invalid")) redirect("/dashboard/assessment?error=challenge");
     if (error.message.includes("assessment_challenge_expired")) redirect("/dashboard/assessment?error=expired");
     if (error.message.includes("assessment_challenge_invalid")) redirect("/dashboard/assessment?error=challenge");
     redirect("/dashboard/assessment?error=save");

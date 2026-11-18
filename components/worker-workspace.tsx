@@ -1,0 +1,18 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { WorkerNavigation, type WorkerNavKey } from "@/components/worker-navigation";
+
+export function WorkerWorkspace({ active, email, isAdmin, eyebrow, title, description, children }: { active: WorkerNavKey; email?: string | null; isAdmin?: boolean; eyebrow: string; title: string; description: string; children: ReactNode }) {
+  return <main className="min-h-screen bg-[#09111c] text-white"><WorkerNavigation active={active} email={email} isAdmin={isAdmin} /><div className="mx-auto max-w-[1440px] px-5 pb-16 pt-8 sm:px-8 sm:pt-11 lg:px-10"><header className="max-w-3xl"><p className="text-[10px] font-semibold uppercase tracking-[.19em] text-[#7edfcf]">Contributor workspace <span className="mx-2 text-slate-600">/</span> {eyebrow}</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] sm:text-4xl">{title}</h1><p className="mt-3 text-sm leading-6 text-slate-400">{description}</p></header>{children}</div></main>;
+}
+
+export function WorkerRail({ qualification, nextHref, nextLabel }: { qualification: { qualified: boolean; unavailable: boolean }; nextHref: string; nextLabel: string }) {
+  return <aside className="rounded-2xl border border-white/[.08] bg-[#101c2a] p-5 lg:sticky lg:top-6 lg:h-fit"><p className="text-[10px] font-semibold uppercase tracking-[.17em] text-slate-500">Workspace map</p><nav aria-label="Workspace shortcuts" className="mt-3 space-y-1"><Link href="/dashboard" className="flex items-center justify-between rounded-lg bg-white/[.06] px-3 py-2.5 text-sm text-white">Overview <span aria-hidden="true" className="text-slate-500">→</span></Link><Link href="/dashboard#marketplace" className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm text-slate-400 hover:bg-white/[.04] hover:text-white">Marketplace <span aria-hidden="true" className="text-slate-600">→</span></Link><Link href="/dashboard/learning" className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm text-slate-400 hover:bg-white/[.04] hover:text-white">Learning <span aria-hidden="true" className="text-slate-600">→</span></Link><Link href="/dashboard/activity" className="flex items-center justify-between rounded-lg px-3 py-2.5 text-sm text-slate-400 hover:bg-white/[.04] hover:text-white">Activity <span aria-hidden="true" className="text-slate-600">→</span></Link></nav><div className="mt-6 border-t border-white/[.07] pt-5"><p className="text-xs font-medium text-white">Next action</p><p className="mt-2 text-xs leading-5 text-slate-400">{qualification.unavailable ? "Qualification status needs a reliable check before you continue." : qualification.qualified ? "Browse eligible marketplace briefs and confirm each listing before opening it." : "Complete the qualification steps before opening live brief details."}</p><Link href={nextHref} className="mt-4 inline-flex text-xs font-semibold text-[#8de7d9] hover:text-white">{nextLabel} <span aria-hidden="true" className="ml-1">↗</span></Link></div></aside>;
+}
+
+export function StatusPill({ children, tone = "neutral" }: { children: ReactNode; tone?: "good" | "warn" | "neutral" }) {
+  const colors = tone === "good" ? "border-[#5be0cd]/25 bg-[#5be0cd]/[.07] text-[#a4ece3]" : tone === "warn" ? "border-amber-200/20 bg-amber-200/[.06] text-amber-100" : "border-white/10 bg-white/[.04] text-slate-300";
+  return <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-medium ${colors}`}>{children}</span>;
+}
+
+export const formatDate = (value?: string | null) => value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Date unavailable";
