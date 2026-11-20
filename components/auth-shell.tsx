@@ -10,13 +10,13 @@ export function GamdirMark({ compact = false }: { compact?: boolean }) {
   </span>;
 }
 
-export function AuthShell({ mode, children }: { mode: "login" | "signup"; children: ReactNode }) {
+export function AuthShell({ mode, children, showAccountSwitch = true }: { mode: "login" | "signup"; children: ReactNode; showAccountSwitch?: boolean }) {
   const login = mode === "login";
   return <main className="min-h-screen bg-[#070d16] text-white">
     <div className="mx-auto grid min-h-screen max-w-[1600px] lg:grid-cols-[minmax(0,1fr)_minmax(430px,520px)]">
       <section className="relative flex min-h-screen flex-col overflow-hidden border-r border-white/[.07] bg-[#080e17]">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_8%,rgba(79,140,255,.14),transparent_27%),radial-gradient(circle_at_80%_88%,rgba(38,214,194,.08),transparent_30%)]" />
-        <header className="relative flex items-center justify-between px-5 py-5 sm:px-10 lg:px-14 lg:py-7"><Link href="/" aria-label="Gamdir home"><GamdirMark /></Link><div className="flex items-center gap-3 text-xs text-slate-400"><span className="hidden sm:inline">{login ? "New to Gamdir?" : "Already registered?"}</span><Link href={login ? "/signup" : "/login"} className="rounded-full border border-white/15 px-3.5 py-2 font-medium text-white transition hover:border-[#7eb6ff]/60 hover:bg-white/[.05]">{login ? "Create account" : "Sign in"}</Link></div></header>
+        <header className="relative flex items-center justify-between px-5 py-5 sm:px-10 lg:px-14 lg:py-7"><Link href="/" aria-label="Gamdir home"><GamdirMark /></Link>{showAccountSwitch && <div className="flex items-center gap-3 text-xs text-slate-400"><span className="hidden sm:inline">{login ? "New to Gamdir?" : "Already registered?"}</span><Link href={login ? "/signup" : "/login"} className="rounded-full border border-white/15 px-3.5 py-2 font-medium text-white transition hover:border-[#7eb6ff]/60 hover:bg-white/[.05]">{login ? "Create account" : "Sign in"}</Link></div>}</header>
         <div className="relative flex flex-1 items-center px-5 py-10 sm:px-10 lg:px-14 lg:py-14"><div className="mx-auto w-full max-w-2xl">{children}</div></div>
         <footer className="relative flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/[.07] px-5 py-5 text-[11px] text-slate-500 sm:px-10 lg:px-14"><span>© {new Date().getFullYear()} Gamdir</span><Link href="/trust" className="transition hover:text-slate-200">Trust & transparency</Link><Link href="/qualification" className="transition hover:text-slate-200">Qualification rules</Link><span className="ml-auto hidden items-center gap-1.5 sm:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-[#26d6c2]" /> Secure account access</span></footer>
       </section>

@@ -18,7 +18,9 @@ function scheduleConfirmation(email: string) {
 export async function createAccount(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase().slice(0, 254);
   const password = String(formData.get("password") ?? "");
+  const confirmPassword = String(formData.get("confirmPassword") ?? "");
   if (!EMAIL_PATTERN.test(email) || password.length < 12 || password.length > 200) redirect("/signup?error=invalid");
+  if (password !== confirmPassword) redirect("/signup?error=mismatch");
 
   let ip: string | null;
   try {

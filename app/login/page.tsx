@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { signIn } from "./actions";
 import { AuthField, AuthShell } from "@/components/auth-shell";
+import { PasswordField } from "@/components/password-field";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
@@ -18,7 +19,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     {message === "reset-complete" && <p role="status" className="mt-7 rounded-xl border border-[#26d6c2]/25 bg-[#26d6c2]/[.07] px-4 py-3 text-xs text-[#b7f2e9]">Your password was updated. Sign in with your new password.</p>}
     <form action={signIn} className="mt-8 space-y-5 rounded-2xl border border-white/[.08] bg-white/[.025] p-5 shadow-2xl shadow-black/10 sm:p-7">
       <AuthField label="Email address" name="email" type="email" required autoComplete="email" maxLength={254} placeholder="you@example.com" />
-      <AuthField label="Password" name="password" type="password" required autoComplete="current-password" maxLength={200} />
+      <PasswordField label="Password" name="password" required autoComplete="current-password" maxLength={200} />
       <div className="flex justify-end"><Link href="/forgot-password" className="text-xs font-medium text-[#9cc2ff] underline-offset-4 hover:underline">Forgot password?</Link></div>
       <button type="submit" className="w-full rounded-xl bg-[#4f8cff] px-5 py-3.5 text-sm font-semibold text-[#07101a] shadow-[0_12px_30px_-16px_rgba(79,140,255,.95)] transition hover:bg-[#78aaff]">Sign in securely <span className="ml-1.5">↗</span></button>
       <p className="text-center text-[11px] leading-5 text-slate-500">By continuing, you agree to use the workspace only for your own account and approved activity.</p>
