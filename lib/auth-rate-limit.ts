@@ -62,3 +62,17 @@ export async function enforceAuthRateLimit(action: AuthRateAction, subjects: Aut
     return "unavailable";
   }
 }
+
+
+/** Remove only the successful login's hashed IP and email buckets. */
+export async function clearSuccessfulLoginRateLimits(ip: string, email: string): Promise<void> {
+  try {
+    const hashes = [
+      hashRateLimitSubject("login", "ip", ip),
+      hashRateLimitSubject("login", "email", email),
+    ];
+    await adminDb().rpc("clear_gamdir_login_rate_limits", { p_subject_hashes: hashes });
+  } catch {
+    // Successful authentication must not be turned into a failed login if cleanup is unavailable.
+  }
+}

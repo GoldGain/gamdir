@@ -5,7 +5,7 @@ import { formatUsd } from "@/lib/currency";
 import { adminErrorCopy, adminUpdatedCopy, mailSuffixCopy } from "@/lib/admin-messages";
 import AdminNotice from "../notice";
 import { Badge, Card, Empty, ErrorBanner, PageHeader, Pager, TableHead, TableShell, fieldClass, formatDateTime } from "@/components/admin/ui";
-import { AssignTaskDialog, ArchiveTaskButton, CreateTaskDialog, type AssignableWorker } from "@/components/admin/task-actions";
+import { AssignTaskDialog, ArchiveTaskButton, CreateTaskDialog, TaskMarketplaceVisibilityButton, type AssignableWorker } from "@/components/admin/task-actions";
 import { PAGE_SIZE, pageIndex, searchTerm } from "../data";
 
 export const metadata: Metadata = { title: "Task library", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
@@ -22,6 +22,8 @@ type TaskRow = {
   pay_rate_usd: number | string;
   is_sample: boolean;
   status: string;
+  marketplace_visible: boolean;
+  task_kind: "standard" | "voice_conversation";
   archived_at: string | null;
   created_at: string;
   assigned_count: number;
@@ -39,7 +41,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
   const db = adminDb();
 
   const [tasksResult, categoriesResult, workersResult, openResult, archivedResult, assignedResult] = await Promise.all([
-    db.rpc("list_gamdir_admin_tasks", {
+    db.rpc("list_gamdir_admin_task_library", {
       p_admin_id: userId,
       p_query: query || null,
       p_category_id: category || null,
@@ -64,7 +66,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
       <PageHeader
         eyebrow="Work / Task library"
         title="Task library"
-        description="Create and store briefs, then assign one privately to a verified worker. Assigned tasks are visible only to that worker."
+        description="Manage task activity and marketplace visibility independently. Public briefs appear only while open; hidden open standard briefs can be assigned privately to a verified worker. Voice-conversation tasks always remain public and cannot be privately assigned."
         actions={<CreateTaskDialog categories={categories} />}
       />
 
@@ -102,8 +104,8 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
           <Empty title={query || category ? "No tasks match these filters" : "The library is empty"}>Create the first task, or clear the filters to see the stored library.</Empty>
         ) : (
           <>
-            <TableShell caption="Task library" minWidth={1120}>
-              <TableHead columns={["Task", "Category", "Type", "Rate", "Assignments", "Status", "Actions"]} />
+            <TableShell caption="Task library" minWidth={1320}>
+              <TableHead columns={["Task", "Category", "Type", "Task kind", "Rate", "Assignments", "Activity", "Marketplace", "Actions"]} />
               <tbody>
                 {tasks.map((task) => (
                   <tr key={task.id} className="border-t border-white/[.06] align-top">
@@ -114,16 +116,19 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
                     </td>
                     <td className="px-4 py-4 text-xs text-slate-300">{task.category_name || "General"}</td>
                     <td className="px-4 py-4"><Badge tone={task.is_sample ? "neutral" : "amber"}>{task.is_sample ? "Sample" : "Non-sample"}</Badge></td>
+                    <td className="px-4 py-4"><Badge tone={task.task_kind === "standard" ? "neutral" : "blue"}>{task.task_kind === "voice_conversation" ? "Voice conversation" : "Standard"}</Badge></td>
                     <td className="px-4 py-4 font-mono text-xs text-slate-200">{Number(task.pay_rate_usd) > 0 ? formatUsd(task.pay_rate_usd) : "Unpaid"}</td>
                     <td className="px-4 py-4">
                       <p className="font-mono text-xs text-slate-200">{task.assigned_count} total</p>
                       <p className="mt-1 text-[10px] text-slate-500">{task.active_count} active · {task.completed_count} completed</p>
                     </td>
                     <td className="px-4 py-4"><Badge tone={task.status === "open" ? "green" : "neutral"}>{task.status}</Badge>{task.archived_at && <p className="mt-1 text-[10px] text-slate-600">{formatDateTime(task.archived_at)}</p>}</td>
+                    <td className="px-4 py-4">{task.task_kind === "voice_conversation" ? <Badge tone="green">Always public</Badge> : <Badge tone={task.marketplace_visible ? "green" : "neutral"}>{task.marketplace_visible ? "Public" : "Hidden"}</Badge>}</td>
                     <td className="px-4 py-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <AssignTaskDialog taskId={task.id} taskTitle={task.title} taskStatus={task.status} workers={workers} />
+                        <AssignTaskDialog taskId={task.id} taskTitle={task.title} taskStatus={task.status} taskKind={task.task_kind} workers={workers} />
                         <ArchiveTaskButton taskId={task.id} archived={task.status === "archived"} />
+                        {task.task_kind === "standard" && <TaskMarketplaceVisibilityButton taskId={task.id} visible={task.marketplace_visible} />}
                       </div>
                     </td>
                   </tr>
@@ -133,7 +138,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
             <Pager basePath="/admin/tasks" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ q: query, category }} />
           </>
         )}
-        <p className="mt-3 text-[11px] leading-5 text-slate-600">Sample records remain available for internal testing. Only mark AI training work non-sample after source material and its per-task rate are confirmed; those tasks appear in the contributor catalog.</p>
+        <p className="mt-3 text-[11px] leading-5 text-slate-600">Sample records are unpaid practice templates. Marketplace visibility is independent of activity: hidden open standard tasks remain assignable privately, while archived tasks stay out of the public catalog. Voice-conversation tasks remain public and are never privately assigned.</p>
       </section>
     </div>
   );

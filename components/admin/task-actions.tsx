@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { assignTask, createTask, setTaskArchived } from "@/app/admin/actions";
+import { assignTask, createTask, setTaskArchived, setTaskMarketplaceVisibility } from "@/app/admin/actions";
 import { Modal, SubmitButton } from "@/components/admin/dialog";
 import { fieldClass, primaryButton, quietButton, secondaryButton } from "@/components/admin/ui";
 
@@ -15,10 +15,11 @@ export type AssignableWorker = {
   active_assignments: number;
 };
 
-export function AssignTaskDialog({ taskId, taskTitle, taskStatus, workers }: {
+export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, workers }: {
   taskId: string;
   taskTitle: string;
   taskStatus: string;
+  taskKind: "standard" | "voice_conversation";
   workers: AssignableWorker[];
 }) {
   const [open, setOpen] = useState(false);
@@ -32,11 +33,12 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, workers }: {
   }, [query, workers]);
 
   const closed = taskStatus !== "open";
+  const voiceTask = taskKind === "voice_conversation";
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} disabled={closed} className={`${quietButton} disabled:cursor-not-allowed disabled:opacity-40`} aria-haspopup="dialog">
-        Assign task
+      <button type="button" onClick={() => setOpen(true)} disabled={closed || voiceTask} className={`${quietButton} disabled:cursor-not-allowed disabled:opacity-40`} aria-haspopup="dialog" title={voiceTask ? "Voice-conversation tasks are public and cannot be privately assigned." : undefined}>
+        {voiceTask ? "Public task" : "Assign task"}
       </button>
       <Modal
         open={open}
@@ -104,7 +106,7 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, workers }: {
             <p className="text-[11px] leading-5 text-slate-500">Only this worker will see the task under My Assigned Tasks. A Resend notification is sent on assignment.</p>
             <div className="flex gap-2">
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-              <SubmitButton className={primaryButton} pendingLabel="Assigning…" disabled={!selected || closed}>Assign task</SubmitButton>
+              <SubmitButton className={primaryButton} pendingLabel="Assigning…" disabled={!selected || closed || voiceTask}>Assign task</SubmitButton>
             </div>
           </div>
         </form>
@@ -118,7 +120,7 @@ export function CreateTaskDialog({ categories }: { categories: { id: string; nam
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={primaryButton} aria-haspopup="dialog">+ New task</button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Add a task to the library" description="Tasks stay private until assigned to a verified worker." wide>
+      <Modal open={open} onClose={() => setOpen(false)} title="Add a task to the library" description="New tasks are hidden from the public catalog until an administrator marks them public. Open hidden standard tasks can still be assigned privately." wide>
         <form action={createTask} className="space-y-4">
           <label className="block text-xs text-slate-300">
             Title
@@ -171,6 +173,16 @@ export function ArchiveTaskButton({ taskId, archived }: { taskId: string; archiv
       <input type="hidden" name="task_id" value={taskId} />
       <input type="hidden" name="archived" value={archived ? "0" : "1"} />
       <SubmitButton className={archived ? secondaryButton : `${quietButton} hover:!border-rose-300/40`} pendingLabel="Saving…">{archived ? "Restore" : "Archive"}</SubmitButton>
+    </form>
+  );
+}
+
+export function TaskMarketplaceVisibilityButton({ taskId, visible }: { taskId: string; visible: boolean }) {
+  return (
+    <form action={setTaskMarketplaceVisibility}>
+      <input type="hidden" name="task_id" value={taskId} />
+      <input type="hidden" name="marketplace_visible" value={visible ? "0" : "1"} />
+      <SubmitButton className={visible ? quietButton : secondaryButton} pendingLabel="Saving…">{visible ? "Hide from market" : "Make public"}</SubmitButton>
     </form>
   );
 }

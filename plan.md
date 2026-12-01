@@ -7,8 +7,8 @@ Improve the existing `GoldGain/gamdir` Next.js/Supabase application while preser
 ## Verified current state
 
 - The profile for `martinmakau123@gmail.com` is currently `role='admin'`, email verified, `tier_level=0`, and has a `$0.00` wallet. The role grant is correct. The dashboard issue is caused by login routing tier-0 accounts to `/dashboard/verify` and the dashboard redirecting them there; admin accounts must bypass worker qualification and be sent to `/admin`.
-- The live database has four accounts, zero recorded completed submissions, zero pending/approved payout records, zero paid-out dollars, and zero open task submissions.
-- The current task table has 57 open records whose `is_sample` flag is `false`. The inspected titles/descriptions are generic synthetic exercise briefs and the project has no client provenance/source field or evidence of authorized client briefs. Restore these records to `is_sample=true`; do not market them as client work. The database was previously verified with all existing 57 tasks as samples, so this also restores the stated invariant.
+- The earlier database snapshot had four accounts, zero recorded completed submissions, zero pending/approved payout records, zero paid-out dollars, and zero open task submissions; these were not login tests and no owner credentials were used.
+- Production now has 1,183 task rows: 1,024 distinct seeded practice templates are unpaid, hidden and archived; 52 existing open non-sample records are visible; 107 open sample records remain hidden. Existing synthetic briefs must not be represented as authorized client work.
 - There is no active task-submission/QA/earnings pipeline. A contributor cannot request a withdrawal until a positive wallet balance has been funded by a real, verified earnings process. Saving a payout method does not create or guarantee earnings.
 - Public pages, domain, SEO/crawler policy, randomized assessment, custom email authentication, and certificate/assessment review queues are already implemented. Keep the dark Gamdir / electric-blue / teal design and existing canonical/crawler behavior.
 
@@ -31,7 +31,7 @@ Improve the existing `GoldGain/gamdir` Next.js/Supabase application while preser
 
 ## Release and verification facts
 
-The existing production release is `1e5f061` on `GoldGain/gamdir` main (the previous production record points to `79a1476` and an earlier Vercel deployment). Automatic Git-triggered Vercel deployment was previously blocked by account policy, so the current release process may need an explicit authenticated Vercel deployment. The production login password is not used or stored for testing. Do not request a real payout, create a user balance, send a transfer, or claim an end-to-end account login unless independently completed and authorized.
+The repository base for this change is `284cceb` on `GoldGain/gamdir` main. The user explicitly authorized committing and pushing to this repository, then manually triggering Vercel deployment; do not deploy through Vercel or touch the unrelated Zamifu project. Production login passwords are not used or stored for testing. Do not request a real payout, create a user balance, send a transfer, or claim an end-to-end account login unless independently completed and authorized.
 
 ## Research references
 
@@ -65,7 +65,7 @@ The route manifest at `public/manus-routes.json` is synchronized with the new pa
 
 **Private task assignment and email.** The admin Task Management tab stores a library of 100+ tasks. Each task has an Assign Task action that searches for a specific verified worker and assigns the task directly. Workers only see work under “My Assigned Tasks.” Resend emails from `Gamdir <noreply@gamdir.com>`: assignment (“New Task Assigned. Log in to review the instructions.”), admin reminder (“Action Required: You have pending tasks on Gamdir.”) and ban (“Account Suspended. Your Gamdir account has been suspended due to a violation of our platform terms.”).
 
-**Technical fixes.** Login rate limiting is 20 attempts per 15 minutes per IP so normal users are not blocked; all database access uses parameterized queries/RPC arguments; mobile tables scroll horizontally.
+**Initial technical fixes (historical, superseded).** The earlier release used 20 login attempts per 15 minutes per IP. This was superseded on 2026-12-01 by the user-approved policy of 50 attempts per IP per 15 minutes and 8 attempts per email per 60 seconds, with a 60-second cooldown; all database access uses parameterized queries/RPC arguments; mobile tables scroll horizontally.
 
 ### Implementation approach
 
@@ -73,7 +73,7 @@ The route manifest at `public/manus-routes.json` is synchronized with the new pa
 - **Data.** A single additive migration adds `gamdir_task_assignments`, `gamdir_email_events`, task authorship/archive columns, and service-role-only, fixed-search-path RPCs: `get_gamdir_admin_overview`, `list_gamdir_admin_users`, `list_gamdir_admin_tasks`, `search_gamdir_workers`, `admin_create_gamdir_task`, `admin_set_gamdir_task_archived`, `admin_assign_gamdir_task`, and `get_gamdir_worker_assignments`. Assignment validates that the task is open and the worker is an active, qualified non-admin account; every admin function re-checks the caller's role from the database. All values travel as bound RPC/PostgREST parameters.
 - **Emails.** `lib/email.ts` renders Gamdir-branded Resend payloads, sends from `Gamdir <noreply@gamdir.com>`, times out after 10 seconds, and records sent/failed/skipped outcomes in `gamdir_email_events`. Missing `RESEND_API_KEY` degrades to a truthful “email not sent” state instead of a false success.
 - **Uploader.** `components/worker/document-uploader.tsx` is a client component that validates type and size before sending, uploads with `XMLHttpRequest` so `upload.onprogress` can drive an accessible progress bar, and navigates to the server's redirect result when finished. The existing server route keeps its magic-byte checks, origin check and 2 MB per-file limit.
-- **Rate limiting.** `lib/login-policy.ts` centralizes the 20-attempts/15-minutes IP bucket consumed by the sign-in action and asserted by tests; the per-email bucket stays at 8 attempts to protect individual accounts.
+- **Rate limiting (updated 2026-12-01).** `lib/login-policy.ts` centralizes 50 attempts per 15 minutes per IP and 8 attempts per 60 seconds per email, with a 60-second cooldown. The production RPC temporarily maps legacy deployed-app arguments to the approved thresholds until the user deploys the new application code. Successful authentication clears only that user's hashed IP/email login buckets.
 - **Testing.** Unit tests cover step-state derivation, email templates, assignment eligibility rules, upload validation and the login policy; a source-scan test enforces that database calls use parameterized clients/RPC objects. `next build` remains the integration gate.
 
 ### Design direction
@@ -96,3 +96,33 @@ The route manifest at `public/manus-routes.json` is synchronized with the new pa
 - **Admin side.** `app/admin/layout.tsx` wraps every route in `components/admin/admin-shell.tsx` (persistent 264 px rail, hamburger drawer under `lg`); the overview, verification, assessment, user, task, payout, analytics and audit pages live under `app/admin/*`, and the old single-page console and `sidebar.tsx` are gone.
 - **Database.** `202612010001_admin_console_and_task_assignment.sql` adds the assignment and notification tables plus nine service-role-only RPCs; `202612010002_task_library_expansion.sql` grows the practice library from 57 to 107 briefs without duplicating titles. Both were applied to the production Supabase project and smoke-tested there.
 - **Delivery.** Tests, type check and `next build` pass; the work is pushed to `GoldGain/gamdir` `main` and the Vercel production deployment serves the new routes (for example `/admin/payouts` moved from 404 to a `307` sign-in redirect).
+
+
+## December 2026 Voice Conversation Training and controlled task marketplace
+
+### Accepted behavior and implementation decisions
+
+- **Qualification and participation.** Add a public-to-qualified-users task category named “Voice Conversation Training.” Only active users who pass the existing strict Annotation Tier 1 qualification check may create or join a session. The logged-in host invites a distinct Gamdir account; the invitee must sign up or sign in and independently meet the same verified Tier 1 requirement. Reject self-joins, expired/replayed invitations, duplicate active participation, and inactive accounts. Both people explicitly consent before the room is recorded.
+- **Voice session experience.** Show the exact copy “Voice Training: Invite a friend to have a 10-minute conversation. You will both be paid $0.25 for a successful 10-minute session.” Provide a “Start Session” control that joins an audio-only LiveKit room, uses a server-authoritative ten-minute session deadline, and ends the room when that deadline is reached. The browser timer is display-only and cannot decide success or payment.
+- **Recording, review, and credits.** Record the session in a private Supabase Storage bucket. Audio must be deleted no later than one hour after session completion; retain only the non-audio audit/review metadata after deletion. Keep two distinct, session-linked $0.25 credits pending until an authorized administrator approves the recording. Approval adds each credit to the corresponding wallet exactly once in an atomic operation; rejection pays neither participant. Because the one-hour retention cap limits review time, an undecided recording that expires becomes unreviewable and cannot be paid; the UI must explain that outcome. Recording consent and private access apply to both participants and authorized admins only.
+- **Task distribution.** Voice Conversation Training is a public, repeatable Tier 1 experience and cannot be privately assigned. For ordinary task briefs, keep activity (`open`/`archived`) separate from marketplace visibility and private assignment. A task is visible in the worker catalog only when it is open and explicitly marked public; hidden open tasks may be assigned to specific qualified workers. Assignment details are returned only to the assignee, and a worker must not gain access merely by guessing a task ID.
+- **Catalog scale.** Expand the admin library to more than 1,000 stored task briefs and use pagination/search rather than a 1,000-row fetch cap. Newly generated catalogue entries are synthetic unpaid practice briefs, marked as samples, zero-rate, archived/hidden by default; they must not be presented as real client work or earnings. Administrators explicitly activate/archive a task, toggle marketplace visibility, or assign a non-voice task to a named qualified worker.
+- **Security and data flow.** Additive Supabase schema and narrowly scoped fixed-search-path service-role RPCs maintain invitation/session/consent states, recording object keys and expiry, review decisions, and an idempotent voice-credit ledger. LiveKit API credentials and storage deletion credentials are server-only. Signed LiveKit webhooks are verified before durable state changes. No production data is used for testing.
+
+### Project structure additions
+
+- `app/dashboard/voice-training/*` and `components/worker/voice-*` provide the Tier 1 session UI, invitation acceptance, consent gate, LiveKit connection, and display-only timer.
+- `app/api/voice/*` provides authenticated invitation/session/token/webhook/review-safe routes; `lib/voice/*` encapsulates participant eligibility, LiveKit signing/webhook verification, recording lifecycle, and credit state transitions.
+- `app/admin/voice-review/*` and `components/admin/voice-review-*` provide the review queue, private short-lived playback links, and approve/reject actions; `app/admin/tasks/*` adds independent marketplace visibility controls.
+- `supabase/migrations/*` adds catalog visibility and voice session/consent/review/credit tables and protected RPCs; `tests/*` covers access boundaries and exact-once wallet changes.
+
+### Unresolved production prerequisites
+
+The current workspace has no Gamdir Vercel project binding or deployment credentials, and no LiveKit/Supabase Storage S3 recording credentials in the shell. Do not add credentials to the unrelated Zamifu Vercel project. Resolve the correct Gamdir deployment target and a supported, dependable one-hour Storage deletion mechanism before implementing or claiming production voice recording. The approved immediate delivery is to push the completed login/catalog changes to `GoldGain/gamdir` `main`; the user will manually trigger Vercel deployment. Provide a live URL only when the correct production deployment and voice routes are confirmed.
+
+## Verified December 2026 operations changes
+
+- Production migrations `task_marketplace_visibility`, `task_catalog_search_escape_fix`, `seed_1024_practice_templates`, and `login_lockout_cooldown` were applied and verified in the confirmed Gamdir Supabase project. Catalog search escaping was corrected in a follow-up migration.
+- The production login limiter is enforcing 50 attempts/IP/15 minutes and 8 attempts/email/60 seconds, with cooldowns capped at 60 seconds and a fresh threshold after the entire IP window expires. All `action='login'` limiter rows were cleared; other limiter actions were retained.
+- `martinmakau123@gmail.com` is active, verified, and admin. `martinmakau2005@gmail.com` is active and admin but remains unverified, so that account cannot sign in until the owner verifies its email.
+- Neither account's login was tested with owner-controlled credentials. Passing repository checks do not establish an authenticated end-to-end test.

@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { adminDb } from "@/lib/db";
 import { sendGamdirAuthEmail } from "@/lib/auth-email";
-import { enforceAuthRateLimit, requestIpBucketValue } from "@/lib/auth-rate-limit";
+import { clearSuccessfulLoginRateLimits, enforceAuthRateLimit, requestIpBucketValue } from "@/lib/auth-rate-limit";
 import { loginRateSubjects } from "@/lib/login-policy";
 import { setSession, verifyPassword } from "@/lib/session";
 
@@ -56,6 +56,9 @@ export async function signIn(formData: FormData) {
   } catch {
     redirect("/login?error=credentials");
   }
+  after(async () => {
+    await clearSuccessfulLoginRateLimits(ip, email);
+  });
   const { data: profile } = await adminDb().from("gamdir_profiles").select("tier_level,role").eq("id", account.id).maybeSingle();
   if (profile?.role === "admin") redirect("/admin");
   redirect("/dashboard");

@@ -77,15 +77,32 @@ test("failed attempts and unavailable status keep later steps locked", () => {
   assert.ok(unavailable.every((step) => step.state === "locked" && step.label === "Unavailable"));
 });
 
-test("login throttling allows 20 attempts per 15 minutes per IP and keeps the email bucket tighter", () => {
+test("login throttling allows 50 attempts per 15 minutes per IP and limits email lockouts to 60 seconds", () => {
   const subjects = loginRateSubjects("203.0.113.7", "worker@example.com");
-  assert.equal(LOGIN_IP_LIMIT, 20);
+  assert.equal(LOGIN_IP_LIMIT, 50);
   assert.equal(LOGIN_EMAIL_LIMIT, 8);
-  assert.deepEqual(subjects[0], { kind: "ip", value: "203.0.113.7", limit: 20, windowSeconds: 900, blockSeconds: 900 });
-  assert.deepEqual(subjects[1], { kind: "email", value: "worker@example.com", limit: 8, windowSeconds: 900, blockSeconds: 900 });
+  assert.deepEqual(subjects[0], { kind: "ip", value: "203.0.113.7", limit: 50, windowSeconds: 900, blockSeconds: 60 });
+  assert.deepEqual(subjects[1], { kind: "email", value: "worker@example.com", limit: 8, windowSeconds: 60, blockSeconds: 60 });
   const login = source("app/login/actions.ts");
   assert.match(login, /enforceAuthRateLimit\("login", loginRateSubjects\(ip, email\)\)/);
+  assert.match(login, /clearSuccessfulLoginRateLimits\(ip, email\)/);
   assert.doesNotMatch(login, /limit: 60/);
+});
+
+test("login cooldown migration permits one recovery attempt per 60-second cooldown and clears only hashed login buckets", () => {
+  const sql = source("supabase/migrations/202612010006_login_lockout_cooldown.sql");
+  assert.match(sql, /least\(p_block_seconds, 60\)/);
+  assert.match(sql, /p_action = 'login' AND p_limit = 20 THEN 50/);
+  assert.match(sql, /p_action = 'login' AND p_limit = 8 THEN 60/);
+  const windowReset = sql.indexOf("ELSIF v_window_started_at <= v_now - make_interval(secs => v_window_seconds) THEN");
+  const recoveryAttempt = sql.indexOf("ELSIF p_action = 'login' AND v_blocked_until IS NOT NULL THEN");
+  assert.ok(windowReset >= 0 && recoveryAttempt > windowReset, "a fully expired 15-minute window resets its old threshold");
+  assert.match(sql, /SET window_started_at = v_now, attempts = 1, blocked_until = NULL/);
+  assert.match(sql, /ELSIF v_blocked_until IS NOT NULL AND v_blocked_until > v_now THEN\s+RETURN QUERY SELECT false/);
+  assert.match(sql, /ELSIF p_action = 'login' AND v_blocked_until IS NOT NULL THEN[\s\S]*?RETURN QUERY SELECT true, 0;/);
+  assert.match(sql, /clear_gamdir_login_rate_limits/);
+  assert.match(sql, /bucket\.action = 'login' AND bucket\.subject_hash = ANY\(p_subject_hashes\)/);
+  assert.match(sql, /GRANT EXECUTE ON FUNCTION public\.clear_gamdir_login_rate_limits\(text\[\]\) TO service_role/);
 });
 
 test("transactional email copy matches the required wording and sender", () => {

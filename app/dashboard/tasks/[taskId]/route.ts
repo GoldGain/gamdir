@@ -16,12 +16,13 @@ export async function GET(_request: Request, context: { params: Promise<{ taskId
       return Number(data.tier_level);
     },
     getQualification: getWorkerQualification,
-    async getTask(id) {
-      const { data, error } = await adminDb().from("gamdir_tasks")
-        .select("instructions,pay_rate_usd,tier_requirement,is_sample,status")
-        .eq("id", id).eq("status", "open").maybeSingle();
+    async getTask(id, ownerId) {
+      const { data, error } = await adminDb().rpc("get_gamdir_worker_task_details", {
+        p_user_id: ownerId,
+        p_task_id: id,
+      });
       if (error) throw error;
-      return data;
+      return data?.[0] ?? null;
     },
   });
 }

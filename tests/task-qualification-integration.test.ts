@@ -41,7 +41,7 @@ test("each task request uses live document, v3 assessment and storage-backed qua
       async currentUserId() { return "active-user"; },
       async getTier() { return 1; },
       getQualification: getWorkerQualification,
-      async getTask() { taskReads++; return { instructions: "secret", pay_rate_usd: 99, tier_requirement: 3, is_sample: true, status: "open" }; },
+      async getTask() { taskReads++; return { instructions: "secret", pay_rate_usd: 99, tier_requirement: 3, is_sample: true, status: "open", marketplace_visible: true, task_kind: "standard", assignment_owned: false }; },
     };
     let response = await taskDetailsResponse("sample", deps);
     assert.equal(response.status, 200);

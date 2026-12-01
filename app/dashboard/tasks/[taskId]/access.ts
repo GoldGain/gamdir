@@ -4,13 +4,16 @@ type TaskRow = {
   tier_requirement: number;
   is_sample: boolean;
   status: string;
+  marketplace_visible: boolean;
+  task_kind: string;
+  assignment_owned: boolean;
 };
 
 type TaskAccessDependencies = {
   currentUserId: () => Promise<string | null>;
   getTier: (userId: string) => Promise<number | null>;
   getQualification: (userId: string, tier: number) => Promise<{ qualified: boolean; unavailable: boolean }>;
-  getTask: (taskId: string) => Promise<TaskRow | null>;
+  getTask: (taskId: string, userId: string) => Promise<TaskRow | null>;
 };
 
 const headers = {
@@ -36,8 +39,11 @@ export async function taskDetailsResponse(taskId: string, dependencies: TaskAcce
     if (qualification.unavailable) return reply({ code: "UNAVAILABLE" }, 503);
     if (!qualification.qualified || tier < 1) return reply({ code: "QUALIFICATION_REQUIRED" }, 403);
 
-    const task = await dependencies.getTask(taskId);
-    if (!task || task.status !== "open") return reply({ code: "NOT_FOUND" }, 404);
+    const task = await dependencies.getTask(taskId, userId);
+    if (!task || task.task_kind === "voice_conversation") return reply({ code: "NOT_FOUND" }, 404);
+    if (task.task_kind !== "standard" || typeof task.marketplace_visible !== "boolean" || typeof task.assignment_owned !== "boolean") return reply({ code: "UNAVAILABLE" }, 503);
+    const isPublicAndOpen = task.status === "open" && task.marketplace_visible;
+    if (!isPublicAndOpen && !task.assignment_owned) return reply({ code: "NOT_FOUND" }, 404);
     if (typeof task.is_sample !== "boolean") return reply({ code: "UNAVAILABLE" }, 503);
     // Sample seed rows have legacy tiers, but their synthetic rates are never exposed.
     if (!task.is_sample) {

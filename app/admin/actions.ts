@@ -248,6 +248,23 @@ export async function setTaskArchived(formData: FormData) {
   redirect(`${TASKS}?updated=${archived ? "archived" : "restored"}#tasks`);
 }
 
+export async function setTaskMarketplaceVisibility(formData: FormData) {
+  const adminId = await adminIdentity();
+  const id = clean(formData, "task_id", 80);
+  const visible = clean(formData, "marketplace_visible", 1) === "1";
+  if (!id) redirect(`${TASKS}?error=task_visibility#tasks`);
+  const { error } = await adminDb().rpc("admin_set_gamdir_task_marketplace_visibility", {
+    p_admin_id: adminId,
+    p_task_id: id,
+    p_marketplace_visible: visible,
+  });
+  if (error) {
+    if (error.message.includes("voice_task_must_be_public")) redirect(`${TASKS}?error=voice_visibility#tasks`);
+    redirect(`${TASKS}?error=task_visibility#tasks`);
+  }
+  redirect(`${TASKS}?updated=${visible ? "visible" : "hidden"}#tasks`);
+}
+
 export async function assignTask(formData: FormData) {
   const adminId = await adminIdentity();
   const taskId = clean(formData, "task_id", 80);
@@ -272,6 +289,7 @@ export async function assignTask(formData: FormData) {
     if (error.message.includes("worker_inactive")) redirect(`${TASKS}?error=assignment_inactive#tasks`);
     if (error.message.includes("worker_must_be_contributor")) redirect(`${TASKS}?error=assignment_admin#tasks`);
     if (error.message.includes("task_not_open")) redirect(`${TASKS}?error=assignment_closed#tasks`);
+    if (error.message.includes("voice_task_private_assignment_forbidden")) redirect(`${TASKS}?error=voice_assignment#tasks`);
     redirect(`${TASKS}?error=assignment#tasks`);
   }
 

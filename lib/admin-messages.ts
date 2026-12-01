@@ -19,6 +19,9 @@ export const adminErrorCopy: Record<string, string> = {
   protected: "Administrator accounts and your own account cannot be banned here.",
   task_create: "The task could not be created. Check every field and try again.",
   task_archive: "The task status could not be changed. Refresh and try again.",
+  task_visibility: "The marketplace visibility change could not be saved.",
+  voice_visibility: "Voice-conversation tasks must remain public.",
+  voice_assignment: "Voice-conversation tasks cannot be privately assigned.",
   assignment: "The task could not be assigned. Refresh and try again.",
   assignment_qualified: "That worker has not completed document and assessment approval, so the task was not assigned.",
   assignment_inactive: "That account is banned. Reinstate it before assigning work.",
@@ -39,6 +42,8 @@ export const adminUpdatedCopy: Record<string, string> = {
   created: "Task added to the library.",
   archived: "Task archived. It no longer appears as open.",
   restored: "Task restored to the open library.",
+  visible: "Task is now visible in the marketplace.",
+  hidden: "Task is now hidden from the marketplace.",
   assigned: "Task assigned to the selected worker.",
   reminder: "Reminder email processed.",
 };

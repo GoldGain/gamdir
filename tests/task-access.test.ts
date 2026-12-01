@@ -8,7 +8,7 @@ function fixture() {
     tier: 1 as number | null,
     qualified: true,
     unavailable: false,
-    task: { instructions: "Private notes", pay_rate_usd: 42, tier_requirement: 3, is_sample: true, status: "open" },
+    task: { instructions: "Private notes", pay_rate_usd: 42, tier_requirement: 3, is_sample: true, status: "open", marketplace_visible: true, task_kind: "standard", assignment_owned: false },
     calls: [] as string[],
   };
   return {
@@ -108,6 +108,50 @@ test("closed, missing and invalid tasks do not return any details", async () => 
   assert.equal(response.status, 503);
   assert.deepEqual(await read(response), { code: "UNAVAILABLE" });
   response = await taskDetailsResponse("bad\nidentifier", deps);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await read(response), { code: "NOT_FOUND" });
+});
+
+test("public open tasks may be opened but hidden open tasks are not public", async () => {
+  const { state, deps } = fixture();
+  assert.equal((await taskDetailsResponse("public", deps)).status, 200);
+  state.task.marketplace_visible = false;
+  const hidden = await taskDetailsResponse("hidden", deps);
+  assert.equal(hidden.status, 404);
+  assert.deepEqual(await read(hidden), { code: "NOT_FOUND" });
+});
+
+test("only a non-cancelled assignment owner retains access to a hidden task", async () => {
+  const { state, deps } = fixture();
+  state.task.marketplace_visible = false;
+  state.task.assignment_owned = true;
+  const owned = await taskDetailsResponse("assigned", deps);
+  assert.equal(owned.status, 200);
+  assert.deepEqual(await read(owned), { instructions: "Private notes", isSample: true, pay: null });
+  state.task.assignment_owned = false; // Another user's assignment is never sufficient.
+  const other = await taskDetailsResponse("assigned", deps);
+  assert.equal(other.status, 404);
+  assert.deepEqual(await read(other), { code: "NOT_FOUND" });
+});
+
+test("a non-cancelled owner keeps task details after it is hidden or archived", async () => {
+  const { state, deps } = fixture();
+  state.task.status = "archived";
+  state.task.marketplace_visible = false;
+  state.task.assignment_owned = true;
+  const response = await taskDetailsResponse("archived-assignment", deps);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await read(response), { instructions: "Private notes", isSample: true, pay: null });
+  state.task.assignment_owned = false;
+  const other = await taskDetailsResponse("archived-assignment", deps);
+  assert.equal(other.status, 404);
+});
+
+test("voice-conversation records never open through the generic task-detail route", async () => {
+  const { state, deps } = fixture();
+  state.task.task_kind = "voice_conversation";
+  state.task.marketplace_visible = true;
+  const response = await taskDetailsResponse("voice", deps);
   assert.equal(response.status, 404);
   assert.deepEqual(await read(response), { code: "NOT_FOUND" });
 });
