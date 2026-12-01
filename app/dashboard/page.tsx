@@ -10,6 +10,9 @@ import { adminDb } from "@/lib/db";
 import { getReviewReadiness } from "@/lib/review-readiness";
 import { currentUserId } from "@/lib/session";
 import { WorkerRail } from "@/components/worker-workspace";
+import { ProgressTracker } from "@/components/worker/progress-tracker";
+import { RejectionBanner } from "@/components/worker/rejection-banner";
+import { nextQualificationStep, qualificationSteps, rejectionReason } from "@/lib/qualification-steps";
 
 export const metadata: Metadata = { title: "Contributor dashboard", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
@@ -35,6 +38,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const tier = Number(profile.tier_level ?? 0);
   const qualification = await getWorkerQualification(userId, tier);
   const document = documentResult.data;
+  const steps = qualificationSteps({ document: qualification.document, attempt: qualification.attempt, qualified: qualification.qualified, unavailable: qualification.unavailable });
+  const nextStep = nextQualificationStep(steps);
+  const rejectedReason = rejectionReason(qualification.document);
   // Only the explicit not-approved exception permits a new submission; unexpected RPC errors fail closed.
   const documentsNotApproved = approvedDocument.error?.code === "P0001" && approvedDocument.error.message.includes("documents_not_approved");
   const assessmentPending = ["pending_review", "pending_admin_review"].includes(attemptResult.data?.review_status ?? "");
@@ -64,18 +70,18 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Link href="#marketplace" className="inline-flex items-center gap-4 rounded-lg bg-[#5be0cd] px-5 py-3 text-sm font-semibold text-[#09211e] transition hover:bg-[#91f1e2]">Explore marketplace <span aria-hidden="true">↗</span></Link>
       </div>
       {verifiedParam && qualification.qualified && <p role="status" className="mt-6 rounded-xl border border-[#5be0cd]/20 bg-[#5be0cd]/[.06] p-4 text-sm text-[#a4ece3]">Your documents and assessment have been approved. You can now open eligible briefs.</p>}
-      <div className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+
+      {rejectedReason && <div className="mt-6"><RejectionBanner reason={rejectedReason} /></div>}
+      {!rejectedReason && nextStep && !qualification.qualified && <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-white/[.08] bg-[#101c2a] px-4 py-3 text-xs leading-5 text-slate-400"><span className="font-mono text-[10px] uppercase tracking-[.14em] text-[#7edfcf]">Next step</span><span className="text-slate-200">{nextStep.title}.</span><span>{nextStep.detail}</span>{nextStep.cta && <Link href={nextStep.href} className="font-medium text-[#8de7d9] hover:text-white">{nextStep.cta} →</Link>}</p>}      <div className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Practice briefs</p><p className="mt-3 text-3xl font-semibold tracking-tight">{taskLoadError ? "—" : allSamples}</p><p className="mt-2 text-[11px] text-slate-500">Explore at your own pace</p></div>
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Live listings</p><p className="mt-3 text-3xl font-semibold tracking-tight">{taskLoadError ? "—" : allLive}</p><p className="mt-2 text-[11px] text-slate-500">Open non-sample listings</p></div>
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Qualification</p><p className={`mt-4 text-sm font-semibold ${qualification.qualified ? "text-[#8de7d9]" : "text-amber-200"}`}>{qualification.unavailable ? "Status unavailable" : qualification.qualified ? "Approved" : "Verification needed"}</p><p className="mt-3 text-[11px] text-slate-500">{qualification.qualified ? "Documents & assessment approved" : "Required to open a brief"}</p></div>
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Payout settings</p><p className="mt-4 text-sm font-semibold text-slate-200">Your preferences</p><Link href="/dashboard/payouts" className="mt-3 inline-block text-[11px] font-medium text-[#86e7d8] hover:underline">Manage payout method ↗</Link></div>
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_280px]">
-        <section className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5 sm:p-6" aria-label="Qualification progress">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Progress checklist</p><h2 className="mt-2 text-lg font-semibold">Know what is unlocked</h2></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            {[{ label: "Documents", done: qualification.qualified, detail: qualification.qualified ? "Approved" : "Review current status", href: "/dashboard/verify" }, { label: "Assessment", done: qualification.qualified, detail: qualification.qualified ? "Approved" : "8/10 + admin review", href: "/dashboard/learning" }, { label: "Brief access", done: qualification.qualified, detail: qualification.qualified ? "Reauthorized per brief" : "Locked until qualified", href: "/dashboard#marketplace" }].map((step) => <Link key={step.label} href={step.href} className="rounded-lg border border-white/10 bg-[#0b1523] p-4 hover:border-[#5be0cd]/30"><div className="flex items-center justify-between gap-2"><span className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-semibold ${step.done ? "bg-[#5be0cd] text-[#09211e]" : "border border-white/15 text-slate-500"}`}>{step.done ? "✓" : "·"}</span><span className="text-[10px] text-slate-500">↗</span></div><p className="mt-4 text-sm font-medium text-white">{step.label}</p><p className="mt-1 text-[11px] leading-5 text-slate-500">{step.detail}</p></Link>)}
-          </div>
+        <section className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5 sm:p-6" aria-label="Application progress">
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Five steps to task access</h2><p className="mt-1 text-xs text-slate-500">Each step unlocks only after an administrator approves the one before it.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
+          <div className="mt-5"><ProgressTracker steps={steps} /></div>
         </section>
         <WorkerRail qualification={qualification} nextHref={qualification.qualified ? "#marketplace" : "/dashboard/verify"} nextLabel={qualification.qualified ? "Open marketplace" : "Continue qualification"} />
       </div>

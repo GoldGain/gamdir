@@ -1,0 +1,138 @@
+import "server-only";
+
+import { adminDb } from "@/lib/db";
+import { SITE_URL } from "@/lib/site";
+
+export type GamdirEmailKind = "task_assigned" | "task_reminder" | "account_banned";
+export type GamdirEmailDelivery = "sent" | "failed" | "skipped";
+
+const FROM = "Gamdir <noreply@gamdir.com>";
+const DASHBOARD_URL = `${SITE_URL}/dashboard`;
+const TASKS_URL = `${SITE_URL}/dashboard/tasks`;
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character] ?? character);
+}
+
+function shell(title: string, body: string, cta?: { href: string; label: string }) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#081320;color:#e8eef7;font-family:Arial,Helvetica,sans-serif"><div style="max-width:560px;margin:0 auto;padding:40px 20px"><div style="border:1px solid #1d3049;border-radius:18px;background:#0f1d2e;padding:32px"><p style="margin:0;color:#2ee6c8;font-size:12px;font-weight:700;letter-spacing:3px;text-transform:uppercase">GAMDIR</p><h1 style="margin:20px 0 12px;font-size:25px;line-height:1.25;color:#f5f8fc">${title}</h1><div style="color:#b5c2d3;font-size:15px;line-height:1.7">${body}</div>${cta ? `<p style="margin:28px 0 0"><a href="${escapeHtml(cta.href)}" style="display:inline-block;border-radius:10px;background:#2ee6c8;padding:13px 22px;color:#06211d;font-size:14px;font-weight:700;text-decoration:none">${escapeHtml(cta.label)}</a></p>` : ""}</div><p style="margin:18px 0 0;text-align:center;color:#6d8299;font-size:11px">Gamdir · Qualification-first annotation work</p></div></body></html>`;
+}
+
+function paragraph(value: string) {
+  return `<p style="margin:0 0 12px">${escapeHtml(value)}</p>`;
+}
+
+export type RenderedEmail = { subject: string; html: string; text: string };
+
+export function renderTaskAssignedEmail(input: { workerName: string | null; taskTitle: string; dueDate?: string | null }): RenderedEmail {
+  const greeting = input.workerName ? `Hello ${input.workerName},` : "Hello,";
+  const due = input.dueDate ? `Due ${input.dueDate}. ` : "";
+  const subject = "New Task Assigned";
+  const text = `${greeting}\n\nNew Task Assigned. Log in to review the instructions.\n\nTask: ${input.taskTitle}\n${due}\nOpen your assigned tasks: ${TASKS_URL}\n\nGamdir`;
+  const html = shell(
+    "New Task Assigned",
+    paragraph(greeting) + paragraph("A task has been assigned directly to your Gamdir account. Log in to review the instructions.") +
+      `<p style="margin:0 0 12px;padding:14px 16px;border:1px solid #1d3049;border-radius:10px;background:#0a1624;color:#e8eef7;font-size:14px">${escapeHtml(input.taskTitle)}</p>` +
+      paragraph(`${due}Only tasks assigned to you appear under My Assigned Tasks.`),
+    { href: TASKS_URL, label: "Review the instructions" },
+  );
+  return { subject, html, text };
+}
+
+export function renderReminderEmail(input: { workerName: string | null }): RenderedEmail {
+  const greeting = input.workerName ? `Hello ${input.workerName},` : "Hello,";
+  const subject = "Action Required: You have pending tasks on Gamdir";
+  const text = `${greeting}\n\nAction Required: You have pending tasks on Gamdir. Sign in to review them and continue where you left off.\n\n${DASHBOARD_URL}\n\nGamdir`;
+  const html = shell(
+    "Action Required: You have pending tasks on Gamdir",
+    paragraph(greeting) + paragraph("This is a reminder from the Gamdir operations team. You have pending tasks waiting in your workspace. Sign in to review them and continue where you left off.") +
+      paragraph("If you have already completed your work, you can ignore this message."),
+    { href: DASHBOARD_URL, label: "Open my dashboard" },
+  );
+  return { subject, html, text };
+}
+
+export function renderAccountBannedEmail(): RenderedEmail {
+  const subject = "Account Suspended";
+  const text = "Account Suspended. Your Gamdir account has been suspended due to a violation of our platform terms.\n\nIf you believe this was a mistake, reply to this message and an administrator will review the decision.\n\nGamdir";
+  const html = shell(
+    "Account Suspended",
+    paragraph("Your Gamdir account has been suspended due to a violation of our platform terms.") +
+      paragraph("Sign-in, task access and payouts are blocked while the suspension is in place. If you believe this was a mistake, reply to this message and an administrator will review the decision."),
+  );
+  return { subject, html, text };
+}
+
+export function renderEmailForKind(kind: GamdirEmailKind, input: { workerName?: string | null; taskTitle?: string; dueDate?: string | null }): RenderedEmail {
+  if (kind === "task_assigned") return renderTaskAssignedEmail({ workerName: input.workerName ?? null, taskTitle: input.taskTitle ?? "Assigned task", dueDate: input.dueDate ?? null });
+  if (kind === "task_reminder") return renderReminderEmail({ workerName: input.workerName ?? null });
+  return renderAccountBannedEmail();
+}
+
+async function recordDelivery(input: {
+  userId: string | null;
+  recipient: string;
+  kind: GamdirEmailKind;
+  subject: string;
+  status: GamdirEmailDelivery;
+  detail: string | null;
+  relatedId: string | null;
+}) {
+  try {
+    await adminDb().from("gamdir_email_events").insert({
+      user_id: input.userId,
+      recipient: input.recipient,
+      kind: input.kind,
+      subject: input.subject,
+      status: input.status,
+      detail: input.detail,
+      related_id: input.relatedId,
+    });
+  } catch {
+    // Notification auditing must never break the administrative operation.
+  }
+}
+
+export async function sendGamdirEmail(input: {
+  to: string;
+  userId?: string | null;
+  kind: GamdirEmailKind;
+  relatedId?: string | null;
+  rendered?: RenderedEmail;
+  data?: { workerName?: string | null; taskTitle?: string; dueDate?: string | null };
+}): Promise<GamdirEmailDelivery> {
+  const rendered = input.rendered ?? renderEmailForKind(input.kind, input.data ?? {});
+  const recipient = input.to.trim();
+  const apiKey = process.env.RESEND_API_KEY;
+
+  if (!apiKey) {
+    await recordDelivery({ userId: input.userId ?? null, recipient, kind: input.kind, subject: rendered.subject, status: "skipped", detail: "RESEND_API_KEY is not configured.", relatedId: input.relatedId ?? null });
+    return "skipped";
+  }
+
+  let status: GamdirEmailDelivery = "failed";
+  let detail: string | null = null;
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: FROM, to: [recipient], subject: rendered.subject, html: rendered.html, text: rendered.text }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    status = response.ok ? "sent" : "failed";
+    if (!response.ok) detail = `Resend responded with HTTP ${response.status}.`;
+  } catch {
+    status = "failed";
+    detail = "The Resend request timed out or could not be reached.";
+  }
+
+  await recordDelivery({ userId: input.userId ?? null, recipient, kind: input.kind, subject: rendered.subject, status, detail, relatedId: input.relatedId ?? null });
+  return status;
+}

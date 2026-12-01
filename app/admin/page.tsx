@@ -1,145 +1,172 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin";
-import { formatUsd } from "@/lib/currency";
-import { decryptPayoutDetails } from "@/lib/payout-crypto";
 import { adminDb } from "@/lib/db";
-import { ASSESSMENT_VERSION } from "@/lib/assessment";
-import { reviewAssessmentAttempt, reviewCertificate, setAccountStatus, updatePayoutStatus } from "./actions";
-import AdminSidebar from "./sidebar";
+import { formatUsd } from "@/lib/currency";
+import { adminErrorCopy, adminUpdatedCopy } from "@/lib/admin-messages";
 import AdminNotice from "./notice";
+import { Badge, Card, Empty, ErrorBanner, PageHeader, SectionHeader, StatCard, formatDateTime } from "@/components/admin/ui";
+import { emailsFor, waitingFor } from "./data";
 
-export const metadata: Metadata = { title: "Admin operations", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
-export const dynamic = "force-dynamic";
-const PAGE_SIZE = 50;
+export const metadata: Metadata = { title: "Admin overview", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
-const field = "mt-2 w-full rounded-lg border border-white/10 bg-[#0a1421] px-3 py-2.5 text-xs text-white outline-none placeholder:text-slate-600 focus:border-[#26d6c2]/60";
-const primary = "inline-flex items-center justify-center rounded-lg bg-[#26d6c2] px-4 py-2.5 text-xs font-semibold text-[#09201e] transition hover:bg-[#68e5d5] disabled:cursor-not-allowed disabled:opacity-40";
-const secondary = "inline-flex items-center justify-center rounded-lg border border-white/15 px-4 py-2.5 text-xs font-medium text-slate-300 transition hover:border-rose-300/40 hover:text-rose-100";
-const card = "rounded-2xl border border-white/[.08] bg-[#111d2b]";
+type Overview = {
+  total_users: number;
+  pending_documents: number;
+  pending_assessments: number;
+  tasks_assigned: number;
+  active_assignments: number;
+  total_paid_usd: number | string;
+  open_tasks: number;
+  qualified_workers: number;
+};
 
-type Metrics = { total_users: number; total_tasks_completed: number; pending_payouts: number; total_paid_out_usd: number | string };
-type AdminUser = { user_id: string; email: string; display_name: string | null; certificate_id: string | null; assessment_score: number | null; wallet_balance_usd: number | string; status: string; role: string | null; created_at: string; ban_reason: string | null };
-type Payout = { id: string; user_id: string; amount_usd: number | string; status: string; provider_reference: string | null; created_at: string; reviewer_note: string | null; reviewed_by: string | null; reviewed_at: string | null; payout_method_type_snapshot: string | null; payout_method_details_snapshot: unknown; request_origin: string };
-type Search = { error?: string; updated?: string; users_page?: string; pending_page?: string; assessment_page?: string; verification_page?: string; payout_page?: string; task_page?: string };
+type Search = { error?: string; updated?: string; mail?: string };
 
-function pageIndex(value?: string) {
-  const parsed = Number.parseInt(value ?? "0", 10);
-  return Number.isFinite(parsed) ? Math.max(0, Math.min(parsed, 20_000)) : 0;
-}
-function date(value: string) { return new Date(value).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }); }
-function Pager({ param, page, total, label, anchor }: { param: string; page: number; total: number; label: string; anchor: string }) {
-  const pages = Math.ceil(total / PAGE_SIZE);
-  if (pages <= 1) return null;
-  return <nav aria-label={`${label} pages`} className="mt-4 flex items-center justify-between gap-4 text-xs text-slate-400"><Link aria-disabled={page === 0} className={page === 0 ? "pointer-events-none opacity-30" : "hover:text-white"} href={`/admin?${param}=${Math.max(0, page - 1)}#${anchor}`}>← Previous</Link><span>Page {page + 1} of {pages} · {total} total</span><Link aria-disabled={page + 1 >= pages} className={page + 1 >= pages ? "pointer-events-none opacity-30" : "hover:text-white"} href={`/admin?${param}=${Math.min(pages - 1, page + 1)}#${anchor}`}>Next →</Link></nav>;
-}
-function SectionTitle({ eyebrow, title, detail, count }: { eyebrow: string; title: string; detail: string; count?: string }) {
-  return <div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[.17em] text-[#65dacc]">{eyebrow}</p><h2 className="mt-2 text-xl font-semibold tracking-[-.025em] text-white">{title}</h2><p className="mt-1.5 max-w-3xl text-xs leading-5 text-slate-400">{detail}</p></div>{count && <span className="rounded-lg border border-white/[.08] bg-white/[.03] px-3 py-1.5 text-[11px] text-slate-400">{count}</span>}</div>;
-}
-function Empty({ children }: { children: React.ReactNode }) { return <div className={`${card} px-5 py-9 text-center text-sm text-slate-500`}>{children}</div>; }
-function Badge({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "green" | "amber" | "red" | "neutral" }) {
-  const color = { green: "border-[#26d6c2]/20 bg-[#26d6c2]/[.08] text-[#8ce5d9]", amber: "border-amber-300/20 bg-amber-300/[.08] text-amber-200", red: "border-rose-300/20 bg-rose-300/[.08] text-rose-200", neutral: "border-white/10 bg-white/[.03] text-slate-400" }[tone];
-  return <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-medium ${color}`}>{children}</span>;
-}
-function UserRow({ user }: { user: AdminUser }) {
-  const isAdmin = user.role === "admin";
-  const nextStatus = user.status === "banned" ? "active" : "banned";
-  return <tr className="border-t border-white/[.06] align-top">
-    <td className="px-5 py-4"><p className="text-sm font-medium text-white">{user.display_name || <span className="text-slate-500">Not provided</span>}</p><p className="mt-1 text-[10px] text-slate-500">{isAdmin ? "Administrator · " : ""}Joined {new Date(user.created_at).toLocaleDateString()}</p></td>
-    <td className="px-5 py-4 text-xs text-slate-300">{user.email}</td>
-    <td className="px-5 py-4"><Badge tone={user.status === "banned" ? "red" : "green"}>{user.status}</Badge>{user.ban_reason && <p className="mt-2 max-w-48 text-[10px] leading-4 text-slate-500">{user.ban_reason}</p>}</td>
-    <td className="px-5 py-4 text-xs text-slate-400">{user.certificate_id || "—"}<p className="mt-1 text-[10px] text-slate-500">Assessment {user.assessment_score == null ? "—" : `${user.assessment_score}/10`}</p></td>
-    <td className="px-5 py-4 text-xs text-slate-300">{formatUsd(user.wallet_balance_usd)}</td>
-    <td className="min-w-64 px-5 py-4">{isAdmin ? <span className="text-xs text-slate-500">Protected administrator</span> : <form action={setAccountStatus} className="space-y-2"><input type="hidden" name="user_id" value={user.user_id}/><label className="sr-only" htmlFor={`status-note-${user.user_id}`}>Reason for {nextStatus === "banned" ? "ban" : "reinstatement"} of {user.email}</label><textarea id={`status-note-${user.user_id}`} name="reviewer_note" minLength={12} maxLength={600} required rows={2} placeholder="Reason for the audit record" className={field}/><button name="next_status" value={nextStatus} className={nextStatus === "banned" ? secondary : primary}>{nextStatus === "banned" ? "Ban user" : "Reinstate user"}</button></form>}</td>
-  </tr>;
-}
-function Answers({ answers }: { answers: unknown }) {
-  return <details className="mt-4 rounded-xl border border-white/[.07] bg-[#0a1421] px-4 py-3"><summary className="cursor-pointer text-xs font-medium text-[#88baff]">Review submitted questions and answers</summary><pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-5 text-slate-300">{JSON.stringify(answers, null, 2)}</pre></details>;
-}
-function PayoutDestination({ method, details, unavailable }: { method: string | null; details: Record<string, string> | null; unavailable: boolean }) {
-  if (unavailable) return <p className="mt-4 rounded-xl border border-amber-200/15 bg-amber-200/[.04] p-4 text-xs leading-5 text-amber-50">The destination is missing or its encrypted details could not be opened. Do not approve or send funds until the destination and encryption key are available.</p>;
-  if (!method) return <p className="mt-4 rounded-xl border border-white/10 bg-[#0a1421] p-4 text-xs leading-5 text-slate-400">Legacy record without a saved destination snapshot. Verify the destination through the trusted finance process before transfer.</p>;
-  if (!details) return <p className="mt-4 rounded-xl border border-amber-200/15 bg-amber-200/[.04] p-4 text-xs leading-5 text-amber-50">Encrypted destination details could not be opened. Do not approve or send funds until the payout encryption key is restored.</p>;
-  const fields: Record<string, string> = method === "Wise" ? { wise_email: "Wise email", full_name: "Account holder" } : method === "Bank" ? { bank_name: "Bank", account_number: "Account number", account_name: "Account holder", branch_swift: "Branch / SWIFT" } : { airtm_email: "Airtm email" };
-  return <dl className="mt-4 grid gap-3 rounded-xl border border-white/[.07] bg-[#0a1421] p-4 sm:grid-cols-2">{Object.entries(fields).map(([key, label]) => <div key={key} className="min-w-0"><dt className="text-[10px] uppercase tracking-[.12em] text-slate-500">{label}</dt><dd className="mt-1 break-all text-xs text-slate-200">{details[key] || "Not supplied"}</dd></div>)}</dl>;
-}
-
-export default async function AdminPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const { userId, email } = await requireAdmin();
+export default async function AdminOverviewPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const { userId } = await requireAdmin();
   const params = await searchParams;
-  const usersPage = pageIndex(params.users_page), pendingPage = pageIndex(params.pending_page), assessmentPage = pageIndex(params.assessment_page), verificationPage = pageIndex(params.verification_page), payoutPage = pageIndex(params.payout_page), taskPage = pageIndex(params.task_page);
   const db = adminDb();
-  const [metricsResult, usersResult, pendingResult, historyResult, verificationResult, payoutResult, taskResult, categoryResult] = await Promise.all([
-    db.rpc("get_gamdir_admin_metrics", { p_admin_id: userId }),
-    db.rpc("get_gamdir_admin_users", { p_admin_id: userId, p_offset: usersPage * PAGE_SIZE, p_limit: PAGE_SIZE }),
-    db.from("gamdir_assessment_attempts").select("id,user_id,score,passed,answers,question_ids,assessment_version,submitted_at,review_status,reviewer_note,reviewed_by,reviewed_at", { count: "exact" }).in("review_status", ["pending_review", "pending_admin_review"]).order("submitted_at", { ascending: true }).range(pendingPage * PAGE_SIZE, pendingPage * PAGE_SIZE + PAGE_SIZE - 1),
-    db.from("gamdir_assessment_attempts").select("id,user_id,score,passed,answers,submitted_at,review_status,reviewer_note,reviewed_by,reviewed_at", { count: "exact" }).not("review_status", "in", "(pending_review,pending_admin_review)").order("submitted_at", { ascending: false }).range(assessmentPage * PAGE_SIZE, assessmentPage * PAGE_SIZE + PAGE_SIZE - 1),
-    db.from("gamdir_verifications").select("id,user_id,certificate_id,issuer,holder_name,holder_attested,evidence_url,certificate_file_path,resume_file_path,certificate_verification_status,status,reviewer_note,submitted_at,reviewed_by,reviewed_at", { count: "exact" }).eq("status", "pending").order("submitted_at", { ascending: true }).range(verificationPage * PAGE_SIZE, verificationPage * PAGE_SIZE + PAGE_SIZE - 1),
-    db.from("gamdir_payouts").select("id,user_id,amount_usd,status,provider_reference,created_at,reviewer_note,reviewed_by,reviewed_at,payout_method_type_snapshot,payout_method_details_snapshot,request_origin", { count: "exact" }).in("status", ["pending", "approved"]).order("created_at", { ascending: true }).range(payoutPage * PAGE_SIZE, payoutPage * PAGE_SIZE + PAGE_SIZE - 1),
-    db.from("gamdir_tasks").select("id,title,category_id,tier_requirement,status,is_sample,created_at", { count: "exact" }).order("created_at", { ascending: false }).range(taskPage * PAGE_SIZE, taskPage * PAGE_SIZE + PAGE_SIZE - 1),
-    db.from("gamdir_categories").select("id,name").limit(100),
+  const [overviewResult, documentsResult, assessmentsResult, assignmentsResult, emailsResult] = await Promise.all([
+    db.rpc("get_gamdir_admin_overview", { p_admin_id: userId }),
+    db.from("gamdir_verifications").select("id,user_id,holder_name,certificate_id,submitted_at").eq("status", "pending").order("submitted_at", { ascending: true }).limit(4),
+    db.from("gamdir_assessment_attempts").select("id,user_id,score,submitted_at").in("review_status", ["pending_review", "pending_admin_review"]).order("submitted_at", { ascending: true }).limit(4),
+    db.from("gamdir_task_assignments").select("id,task_id,user_id,status,assigned_at").order("assigned_at", { ascending: false }).limit(5),
+    db.from("gamdir_email_events").select("id,recipient,kind,status,created_at").order("created_at", { ascending: false }).limit(5),
   ]);
-  const metrics = ((metricsResult.data ?? []) as Metrics[])[0] ?? null;
-  const users = (usersResult.data ?? []) as AdminUser[], attempts = pendingResult.data ?? [], history = historyResult.data ?? [], verifications = verificationResult.data ?? [], payouts = (payoutResult.data ?? []) as Payout[], tasks = taskResult.data ?? [];
-  const ids = [...new Set<string>([...attempts.flatMap((row) => [row.user_id, row.reviewed_by]), ...history.flatMap((row) => [row.user_id, row.reviewed_by]), ...verifications.flatMap((row) => [row.user_id, row.reviewed_by]), ...payouts.flatMap((row) => [row.user_id, row.reviewed_by])].filter((id): id is string => Boolean(id)))];
-  const accountsResult = ids.length ? await db.from("gamdir_accounts").select("id,email").in("id", ids).limit(1000) : { data: [], error: null };
-  const emails = new Map((accountsResult.data ?? []).map((account) => [account.id, account.email]));
-  const categories = new Map((categoryResult.data ?? []).map((category) => [category.id, category.name]));
-  const payoutViews = payouts.map((payout) => {
-    if (!payout.payout_method_details_snapshot) return { ...payout, details: null as Record<string, string> | null, detailsUnavailable: Boolean(payout.payout_method_type_snapshot) || payout.request_origin === "worker_request" };
-    try { return { ...payout, details: decryptPayoutDetails(payout.payout_method_details_snapshot), detailsUnavailable: false }; }
-    catch { return { ...payout, details: null as Record<string, string> | null, detailsUnavailable: true }; }
-  });
-  const loadError = metricsResult.error || usersResult.error || pendingResult.error || historyResult.error || verificationResult.error || payoutResult.error || taskResult.error || categoryResult.error || accountsResult.error;
-  const errorCopy: Record<string, string> = {
-    qualification_schema: "The strict qualification database migration is unavailable. Review decisions are disabled to prevent a legacy direct unlock.", documents: "Both private documents must be present and approved as required for this decision.", assessment_mismatch: "This attempt is not linked to the current approved documents. Reject it and ask the contributor to take the current assessment.", payout_details: "The payout destination could not be decrypted. Restore the encryption key and verify the destination before processing.",
-    identity_source: "Document approval requires an independent identity-source note and holder-match confirmation. Leave cases pending if identity cannot be verified.", review_note: "A substantive rejection note is required.", assessment_note: "Add a review note of at least 12 characters and choose approve or reject.", assessment_review: "The assessment decision could not be completed. Refresh and check its current status.", review: "The document decision could not be completed. Check whether it is still pending.", stale: "This record changed since the page loaded. Refresh before taking another action.", transition: "That payout status transition is not allowed.", reference: "A reference for the completed transfer is required before marking a payout paid.", wallet: "The account does not have enough wallet balance for this payout to be recorded as paid.", payout_note: "Add an audit note of at least 12 characters for this payout decision.", payout_save: "The payout decision could not be recorded. Refresh and check its status.", account_note: "Add an account-status reason of at least 12 characters.", account_status: "The account status was not changed. Refresh and try again.", protected: "Administrator accounts and your own account cannot be banned here.", invalid: "The submitted operation was incomplete or invalid.",
-  };
-  const updatedCopy: Record<string, string> = { banned: "Account banned and active sessions revoked.", unbanned: "Account reinstated. The user must sign in again.", payout: "Payout status and wallet ledger updated.", certificate: "Document decision recorded.", assessment: "Assessment decision recorded." };
-  const metricsCards = [
-    { label: "Total users", value: metrics ? String(metrics.total_users) : "—", description: "Registered accounts", symbol: "↗" },
-    { label: "Tasks completed", value: metrics ? String(metrics.total_tasks_completed) : "—", description: "Approved or completed", symbol: "✓" },
-    { label: "Payout requests", value: metrics ? String(metrics.pending_payouts) : "—", description: "Pending or approved", symbol: "↗" },
-    { label: "Total paid out", value: metrics ? formatUsd(metrics.total_paid_out_usd) : "—", description: "Recorded paid total", symbol: "$" },
+
+  const overview = ((overviewResult.data ?? []) as Overview[])[0] ?? null;
+  const documents = documentsResult.data ?? [];
+  const assessments = assessmentsResult.data ?? [];
+  const assignments = assignmentsResult.data ?? [];
+  const notifications = emailsResult.data ?? [];
+  const taskIds = [...new Set(assignments.map((row) => row.task_id).filter((id): id is string => Boolean(id)))];
+  const tasksResult = taskIds.length ? await db.from("gamdir_tasks").select("id,title").in("id", taskIds).limit(50) : { data: [], error: null };
+  const taskTitles = new Map((tasksResult.data ?? []).map((row) => [row.id as string, row.title as string]));
+  const emails = await emailsFor([
+    ...documents.map((row) => row.user_id),
+    ...assessments.map((row) => row.user_id),
+    ...assignments.map((row) => row.user_id),
+  ]);
+
+  const loadError = overviewResult.error || documentsResult.error || assessmentsResult.error || assignmentsResult.error || emailsResult.error;
+  const metrics = [
+    { label: "Total users", value: overview ? String(overview.total_users) : "—", detail: "Registered accounts", tone: "blue" as const, href: "/admin/users" },
+    { label: "Pending documents", value: overview ? String(overview.pending_documents) : "—", detail: "Awaiting document review", tone: overview && overview.pending_documents > 0 ? "amber" as const : "green" as const, href: "/admin/verification" },
+    { label: "Pending assessments", value: overview ? String(overview.pending_assessments) : "—", detail: "Passed, awaiting a decision", tone: overview && overview.pending_assessments > 0 ? "amber" as const : "green" as const, href: "/admin/assessments" },
+    { label: "Tasks assigned", value: overview ? String(overview.tasks_assigned) : "—", detail: `${overview?.active_assignments ?? 0} still active`, tone: "blue" as const, href: "/admin/tasks" },
+    { label: "Total paid", value: overview ? formatUsd(overview.total_paid_usd) : "—", detail: "Recorded completed payouts", tone: "green" as const, href: "/admin/payouts" },
   ];
-  return <main className="min-h-screen bg-[#0a1421] text-white"><AdminSidebar email={email}/><div className="min-w-0 lg:ml-[242px]">
-    <header className="hidden h-20 items-center justify-between border-b border-white/[.07] px-9 lg:flex"><div className="flex items-center gap-2 text-xs text-slate-500"><span>Workspace</span><span>/</span><span className="text-slate-300">Operations overview</span></div><div className="flex items-center gap-3"><span className="h-2 w-2 rounded-full bg-[#26d6c2]"/><span className="text-xs text-slate-400">Restricted admin access</span></div></header>
-    <div className="mx-auto max-w-[1480px] px-5 pb-16 pt-8 sm:px-8 lg:px-10 lg:pt-10">
-      <section id="overview" className="scroll-mt-24"><div className="flex flex-wrap items-end justify-between gap-5"><div><p className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#65dacc]">Gamdir / Operations</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] sm:text-4xl">Admin overview</h1><p className="mt-3 text-sm leading-6 text-slate-400">A clear view of your community, reviews, and finance operations.</p></div><div className="rounded-xl border border-white/[.08] bg-white/[.025] px-4 py-2.5 text-xs text-slate-400">All administrative actions are audited</div></div>
-        {params.error && <AdminNotice key={`error-${params.error}`} error message={errorCopy[params.error] ?? "The operation was not completed. Refresh and check the current record."}/>}
-        {params.updated && <AdminNotice key={`updated-${params.updated}`} error={false} message={updatedCopy[params.updated] ?? "Record updated."}/>}
-        {loadError && <p role="alert" className="mt-6 rounded-xl border border-rose-300/20 bg-rose-300/10 p-4 text-sm text-rose-100">Some admin data could not be loaded. Missing values are unavailable, not proof that no records exist.</p>}
-        <div className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metricsCards.map((metric) => <article key={metric.label} className={`${card} p-5`}><div className="flex items-start justify-between"><p className="text-xs font-medium text-slate-400">{metric.label}</p><span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-xl border border-[#26d6c2]/10 bg-[#26d6c2]/[.06] text-sm text-[#71ddd0]">{metric.symbol}</span></div><p className="mt-4 text-3xl font-semibold tracking-[-.04em]">{metric.value}</p><p className="mt-2 text-[11px] text-slate-500">{metric.description}</p></article>)}</div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-[#4f8cff]/15 bg-[#4f8cff]/[.05] px-5 py-4 text-xs text-slate-400"><span className="font-semibold text-[#9ec6ff]">At a glance</span><span>{verificationResult.error ? "Document queue unavailable" : `${verificationResult.count ?? 0} document reviews`}</span><span>{pendingResult.error ? "Assessment queue unavailable" : `${pendingResult.count ?? 0} assessment reviews`}</span><a href="#verification" className="ml-auto text-[#a3caff] hover:text-white">Go to verification queue →</a></div>
-        <div className="mt-4 grid gap-3 md:grid-cols-3" aria-label="Queue health"><article className="rounded-xl border border-white/[.08] bg-[#111d2b] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-medium text-slate-300">Verification queue</p><span className={`h-2 w-2 rounded-full ${verificationResult.error ? "bg-rose-300" : (verificationResult.count ?? 0) > 0 ? "bg-amber-300" : "bg-[#26d6c2]"}`} /></div><p className="mt-3 text-xl font-semibold">{verificationResult.error ? "Unavailable" : verificationResult.count ?? 0}</p><p className="mt-1 text-[11px] text-slate-500">{verificationResult.error ? "Refresh before making decisions" : (verificationResult.count ?? 0) > 0 ? "Documents awaiting review" : "No documents awaiting review"}</p></article><article className="rounded-xl border border-white/[.08] bg-[#111d2b] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-medium text-slate-300">Assessment queue</p><span className={`h-2 w-2 rounded-full ${pendingResult.error ? "bg-rose-300" : (pendingResult.count ?? 0) > 0 ? "bg-amber-300" : "bg-[#26d6c2]"}`} /></div><p className="mt-3 text-xl font-semibold">{pendingResult.error ? "Unavailable" : pendingResult.count ?? 0}</p><p className="mt-1 text-[11px] text-slate-500">{pendingResult.error ? "Refresh before making decisions" : (pendingResult.count ?? 0) > 0 ? "Assessments awaiting review" : "No assessments awaiting review"}</p></article><article className="rounded-xl border border-white/[.08] bg-[#111d2b] p-4"><div className="flex items-center justify-between gap-3"><p className="text-xs font-medium text-slate-300">Payout queue</p><span className={`h-2 w-2 rounded-full ${payoutResult.error ? "bg-rose-300" : (payoutResult.count ?? 0) > 0 ? "bg-amber-300" : "bg-[#26d6c2]"}`} /></div><p className="mt-3 text-xl font-semibold">{payoutResult.error ? "Unavailable" : payoutResult.count ?? 0}</p><p className="mt-1 text-[11px] text-slate-500">{payoutResult.error ? "Refresh before processing" : (payoutResult.count ?? 0) > 0 ? "Pending or approved requests" : "No active payout requests"}</p></article></div>
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Gamdir / Operations"
+        title="Operations overview"
+        description="Every decision that moves a worker from application to assigned work, in one place."
+        actions={
+          <>
+            <Link href="/admin/verification" className="inline-flex items-center gap-2 rounded-lg bg-[#2ee6c8] px-4 py-2.5 text-xs font-semibold text-[#06211d] transition hover:bg-[#7bf3e3]">Open verification queue <span aria-hidden="true">→</span></Link>
+            <Link href="/dashboard" className="inline-flex items-center gap-2 rounded-lg border border-white/12 px-4 py-2.5 text-xs text-slate-300 transition hover:text-white">Contributor site ↗</Link>
+          </>
+        }
+      />
+
+      {params.error && <AdminNotice key={`error-${params.error}`} error message={adminErrorCopy[params.error] ?? "The operation was not completed. Refresh and check the current record."} />}
+      {params.updated && <AdminNotice key={`updated-${params.updated}`} error={false} message={adminUpdatedCopy[params.updated] ?? "Record updated."} />}
+      {loadError && <ErrorBanner>Some overview data could not be loaded. Missing values are unavailable, not proof that no records exist.</ErrorBanner>}
+
+      <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {metrics.map((metric) => <StatCard key={metric.label} {...metric} />)}
       </section>
-      <section id="users" className="mt-14 scroll-mt-24"><SectionTitle eyebrow="Community" title="User management" detail="Review accounts and restrict access. A ban immediately invalidates sessions; a reason is required for the audit record." count={metrics ? `${metrics.total_users} accounts` : "Count unavailable"}/>
-        {usersResult.error ? <Empty>User records could not be loaded.</Empty> : users.length === 0 ? <Empty>No accounts on this page.</Empty> : <div className={`${card} overflow-x-auto`}><table className="w-full min-w-[950px] border-collapse text-left"><caption className="sr-only">Contributor accounts and status controls</caption><thead className="bg-white/[.025] text-[10px] uppercase tracking-[.12em] text-slate-500"><tr>{["Name", "Email", "Status", "Qualification", "Wallet", "Action"].map((title) => <th key={title} scope="col" className="px-5 py-4 font-medium">{title}</th>)}</tr></thead><tbody>{users.map((user) => <UserRow key={user.user_id} user={user}/>)}</tbody></table></div>}
-        <Pager param="users_page" page={usersPage} total={metrics ? Number(metrics.total_users) : 0} label="User management" anchor="users"/>
+
+      <section className="grid gap-5 lg:grid-cols-2">
+        <Card className="p-5">
+          <SectionHeader eyebrow="Queue 01" title="Document reviews" detail="Approve the certificate and resume to unlock the assessment." action={<Badge tone={documents.length ? "amber" : "green"}>{overview?.pending_documents ?? documents.length} waiting</Badge>} />
+          {documentsResult.error ? <p className="text-xs text-rose-200">The document queue could not be loaded.</p> : documents.length === 0 ? (
+            <Empty title="No documents awaiting review">New submissions appear here immediately after upload.</Empty>
+          ) : (
+            <ul className="divide-y divide-white/[.06]">
+              {documents.map((row) => (
+                <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-white">{row.holder_name || "Name not provided"}</p>
+                    <p className="truncate text-[11px] text-slate-500">{emails.get(row.user_id) ?? row.user_id} · waiting {waitingFor(row.submitted_at)}</p>
+                  </div>
+                  <Link href="/admin/verification#documents" className="font-mono text-[11px] text-[#8bf1e2] hover:underline">Review →</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href="/admin/verification" className="mt-4 inline-block text-[11px] font-medium text-slate-400 hover:text-white">All document reviews →</Link>
+        </Card>
+
+        <Card className="p-5">
+          <SectionHeader eyebrow="Queue 02" title="Assessment reviews" detail="Passing attempts need a separate decision before tasks unlock." action={<Badge tone={assessments.length ? "amber" : "green"}>{overview?.pending_assessments ?? assessments.length} waiting</Badge>} />
+          {assessmentsResult.error ? <p className="text-xs text-rose-200">The assessment queue could not be loaded.</p> : assessments.length === 0 ? (
+            <Empty title="No assessments awaiting review">Passing 8/10 attempts appear here.</Empty>
+          ) : (
+            <ul className="divide-y divide-white/[.06]">
+              {assessments.map((row) => (
+                <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-white">{emails.get(row.user_id) ?? row.user_id}</p>
+                    <p className="truncate text-[11px] text-slate-500">Score {row.score}/10 · waiting {waitingFor(row.submitted_at)}</p>
+                  </div>
+                  <Link href="/admin/assessments#pending" className="font-mono text-[11px] text-[#8bf1e2] hover:underline">Review →</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link href="/admin/assessments" className="mt-4 inline-block text-[11px] font-medium text-slate-400 hover:text-white">All assessment reviews →</Link>
+        </Card>
       </section>
-      <section id="verification" className="mt-14 scroll-mt-24"><SectionTitle eyebrow="Qualification" title="Verification queue" detail="Approve documents to unlock the assessment. Only a separate assessment approval unlocks contributor access."/>
-        <div id="certificates" className="scroll-mt-24"><div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-200">Document review</h3><Badge tone="amber">{verificationResult.error ? "Unavailable" : `${verificationResult.count ?? 0} pending`}</Badge></div>
-        {verificationResult.error ? <Empty>Document reviews could not be loaded.</Empty> : verifications.length === 0 ? <Empty>No documents awaiting review.</Empty> : <div className="space-y-3">{verifications.map((item) => <article key={item.id} className={`${card} p-5`}><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm font-semibold">{emails.get(item.user_id) ?? item.user_id}</p><p className="mt-1.5 text-xs text-slate-400">Submitted {date(item.submitted_at)} · {item.issuer || "Unknown issuer"}</p></div><Badge tone="amber">Pending review</Badge></div><dl className="mt-5 grid gap-4 rounded-xl border border-white/[.07] bg-[#0a1421] p-4 sm:grid-cols-3"><div><dt className="text-[10px] uppercase tracking-[.12em] text-slate-500">Certificate ID</dt><dd className="mt-1.5 break-all text-xs text-white">{item.certificate_id || "Not supplied"}</dd></div><div><dt className="text-[10px] uppercase tracking-[.12em] text-slate-500">Credential holder</dt><dd className="mt-1.5 text-xs text-white">{item.holder_name || "Not supplied"}</dd></div><div><dt className="text-[10px] uppercase tracking-[.12em] text-slate-500">Ownership attestation</dt><dd className="mt-1.5 text-xs text-white">{item.holder_attested ? "Recorded" : "Missing"}</dd></div></dl>
-          <div className="mt-4 flex flex-wrap gap-2">{item.certificate_file_path ? <a href={`/admin/documents/${item.id}/certificate`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#a3caff] hover:border-[#26d6c2]/30">View certificate PDF / image ↗</a> : <span className="rounded-lg border border-amber-200/15 px-3 py-2 text-xs text-amber-100/70">Certificate file unavailable</span>}{item.resume_file_path ? <a href={`/admin/documents/${item.id}/resume`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#a3caff] hover:border-[#26d6c2]/30">View resume PDF ↗</a> : <span className="rounded-lg border border-amber-200/15 px-3 py-2 text-xs text-amber-100/70">Resume file unavailable</span>}{item.evidence_url?.startsWith("https://") && <a href={item.evidence_url} target="_blank" rel="noopener noreferrer nofollow" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#a3caff]">Public issuer evidence ↗</a>}</div>
-          <p className="mt-3 text-xs text-slate-500">Registry check: {(item.certificate_verification_status || "not_checked").replaceAll("_", " ")} · A registry response does not replace independent review.</p>
-          {item.reviewer_note && <p className="mt-3 text-xs leading-5 text-slate-400">{item.reviewer_note}</p>}
-          <div className="mt-4 grid gap-3 lg:grid-cols-2"><form action={reviewCertificate} className="space-y-3 rounded-xl border border-[#26d6c2]/15 bg-[#26d6c2]/[.025] p-4"><input type="hidden" name="verification_id" value={item.id}/><input type="hidden" name="decision" value="approved"/><label className="block text-xs text-slate-400">Independent identity source<textarea name="reviewer_note" minLength={30} maxLength={600} required placeholder="Start with ‘Identity source:’ and explain the independent evidence." className={`${field} min-h-20`}/></label><label className="flex items-start gap-2 text-xs leading-5 text-slate-300"><input type="checkbox" name="holder_confirmed" required className="mt-1 accent-[#26d6c2]"/><span>I independently verified the issuer and matched the holder to the applicant.</span></label><button className={primary} disabled={!item.certificate_file_path || !item.resume_file_path}>Approve documents · unlock assessment</button>{(!item.certificate_file_path || !item.resume_file_path) && <p className="text-xs text-amber-100/70">Both documents are required for approval. Reject this legacy submission and request complete documents.</p>}</form><form action={reviewCertificate} className="space-y-3 rounded-xl border border-white/[.07] p-4"><input type="hidden" name="verification_id" value={item.id}/><input type="hidden" name="decision" value="rejected"/><label className="block text-xs text-slate-400">Rejection note<textarea name="reviewer_note" minLength={12} maxLength={600} required placeholder="Explain why the documents could not be verified." className={`${field} min-h-20`}/></label><button className={secondary}>Reject documents</button></form></div></article>)}</div>}
-        <Pager param="verification_page" page={verificationPage} total={verificationResult.count ?? 0} label="Document reviews" anchor="certificates"/></div>
-        <div id="assessments" className="mt-9 scroll-mt-24"><div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-200">Assessment review</h3><Badge tone="amber">{pendingResult.error ? "Unavailable" : `${pendingResult.count ?? 0} pending`}</Badge></div>
-        {pendingResult.error ? <Empty>Assessment reviews could not be loaded.</Empty> : attempts.length === 0 ? <Empty>No assessment attempts awaiting a decision.</Empty> : <div className="space-y-3">{attempts.map((attempt) => <article key={attempt.id} className={`${card} p-5`}><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-semibold">{emails.get(attempt.user_id) ?? attempt.user_id}</p><p className="mt-1.5 text-xs text-slate-500">{date(attempt.submitted_at)} · attempt {attempt.id.slice(0, 8)}</p></div><Badge tone="green">{attempt.score}/10 · pending admin</Badge></div><Answers answers={attempt.answers}/><form action={reviewAssessmentAttempt} className="mt-4 space-y-3"><input type="hidden" name="attempt_id" value={attempt.id}/><label className="block text-xs text-slate-400">Decision note<textarea name="reviewer_note" minLength={12} maxLength={600} required placeholder="Record the rationale for your decision." className={`${field} min-h-20`}/></label>{attempt.assessment_version !== ASSESSMENT_VERSION && <p className="text-xs leading-5 text-amber-100/80">This legacy attempt predates the document-linked assessment and cannot be approved. Reject it so the contributor can follow the current process.</p>}<div className="flex flex-wrap gap-2"><button name="decision" value="approved" disabled={attempt.assessment_version !== ASSESSMENT_VERSION} className={primary}>Approve assessment</button><button name="decision" value="rejected" className={secondary}>Reject assessment</button></div></form></article>)}</div>}
-        <Pager param="pending_page" page={pendingPage} total={pendingResult.count ?? 0} label="Pending assessments" anchor="assessments"/></div>
-        <details className={`${card} mt-6 p-5`}><summary className="cursor-pointer text-sm font-semibold text-slate-300">Previous assessment attempts <span className="ml-1 font-normal text-slate-500">({historyResult.error ? "unavailable" : historyResult.count ?? 0})</span></summary>{historyResult.error ? <p className="mt-4 text-xs text-rose-200">Assessment history could not be loaded.</p> : history.length === 0 ? <p className="mt-4 text-xs text-slate-500">No previous attempts on this page.</p> : <div className="mt-4 space-y-3">{history.map((attempt) => <article key={attempt.id} className="rounded-xl border border-white/[.07] bg-[#0a1421] p-4"><div className="flex flex-wrap justify-between gap-2"><div><p className="text-xs text-white">{emails.get(attempt.user_id) ?? attempt.user_id}</p><p className="mt-1 text-[10px] text-slate-500">{date(attempt.submitted_at)}</p></div><Badge>{attempt.score}/10 · {attempt.review_status.replaceAll("_", " ")}</Badge></div><Answers answers={attempt.answers}/>{attempt.reviewer_note && <p className="mt-3 text-xs text-slate-400">Reviewer note: {attempt.reviewer_note}</p>}{attempt.reviewed_at && <p className="mt-2 text-[10px] text-slate-500">Reviewed {date(attempt.reviewed_at)} by {emails.get(attempt.reviewed_by ?? "") ?? "authorized admin"}</p>}</article>)}</div>}<Pager param="assessment_page" page={assessmentPage} total={historyResult.count ?? 0} label="Assessment history" anchor="assessments"/></details>
+
+      <section className="grid gap-5 lg:grid-cols-[1.15fr_.85fr]">
+        <Card className="p-5">
+          <SectionHeader eyebrow="Distribution" title="Assigned work" detail="Tasks are private: only the assigned worker sees them." action={<Link href="/admin/tasks" className="text-[11px] text-[#8bf1e2] hover:underline">Task library →</Link>} />
+          {assignmentsResult.error ? <p className="text-xs text-rose-200">Recent assignments could not be loaded.</p> : assignments.length === 0 ? (
+            <Empty title="Nothing assigned yet">Open the task library and use “Assign task” on any open brief.</Empty>
+          ) : (
+            <ul className="divide-y divide-white/[.06]">
+              {assignments.map((row) => (
+                <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-white">{taskTitles.get(row.task_id) ?? "Task"}</p>
+                    <p className="truncate text-[11px] text-slate-500">{emails.get(row.user_id) ?? row.user_id} · {formatDateTime(row.assigned_at)}</p>
+                  </div>
+                  <Badge tone={row.status === "completed" ? "green" : "blue"}>{row.status.replaceAll("_", " ")}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+          <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-white/[.06] pt-4">
+            <div><dt className="font-mono text-[10px] uppercase tracking-[.12em] text-slate-600">Verified workers</dt><dd className="mt-1 font-mono text-lg text-white">{overview?.qualified_workers ?? "—"}</dd></div>
+            <div><dt className="font-mono text-[10px] uppercase tracking-[.12em] text-slate-600">Open tasks</dt><dd className="mt-1 font-mono text-lg text-white">{overview?.open_tasks ?? "—"}</dd></div>
+            <div><dt className="font-mono text-[10px] uppercase tracking-[.12em] text-slate-600">Active</dt><dd className="mt-1 font-mono text-lg text-white">{overview?.active_assignments ?? "—"}</dd></div>
+          </dl>
+        </Card>
+
+        <Card className="p-5">
+          <SectionHeader eyebrow="Notifications" title="Recent email activity" detail="Resend outcomes for assignments, reminders and suspensions." />
+          {emailsResult.error ? <p className="text-xs text-rose-200">Notification history could not be loaded.</p> : notifications.length === 0 ? (
+            <Empty title="No notifications sent yet">Delivery outcomes appear here after the first assignment or reminder.</Empty>
+          ) : (
+            <ul className="space-y-2">
+              {notifications.map((row) => (
+                <li key={row.id} className="flex items-center justify-between gap-3 rounded-lg border border-white/[.06] bg-[#081320] px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs text-slate-200">{row.kind.replaceAll("_", " ")}</p>
+                    <p className="truncate text-[10px] text-slate-500">{row.recipient} · {formatDateTime(row.created_at)}</p>
+                  </div>
+                  <Badge tone={row.status === "sent" ? "green" : row.status === "failed" ? "red" : "neutral"}>{row.status}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-4 text-[10px] leading-5 text-slate-600">Skipped means Resend is not configured in this environment; the assignment itself is still recorded.</p>
+        </Card>
       </section>
-      <section id="tasks" className="mt-14 scroll-mt-24"><SectionTitle eyebrow="Catalog" title="Task management" detail="Monitor the task catalog. Sample briefs are practice material, not verified client work." count={taskResult.error ? "Count unavailable" : `${taskResult.count ?? 0} tasks`}/>
-        <p className="mb-4 rounded-xl border border-amber-200/15 bg-amber-200/[.04] px-4 py-3 text-xs leading-5 text-amber-100/80">Task editing is not enabled: an audited, authorized task-management operation is required before catalog changes can be made safely.</p>
-        {taskResult.error || categoryResult.error ? <Empty>The task catalog could not be loaded.</Empty> : tasks.length === 0 ? <Empty>No tasks on this page.</Empty> : <div className={`${card} overflow-x-auto`}><table className="w-full min-w-[700px] border-collapse text-left"><caption className="sr-only">Task catalog</caption><thead className="bg-white/[.025] text-[10px] uppercase tracking-[.12em] text-slate-500"><tr>{["Task", "Category", "Tier", "Type", "Status"].map((title) => <th key={title} scope="col" className="px-5 py-4 font-medium">{title}</th>)}</tr></thead><tbody>{tasks.map((task) => <tr key={task.id} className="border-t border-white/[.06]"><td className="px-5 py-4 text-sm font-medium text-white">{task.title}</td><td className="px-5 py-4 text-xs text-slate-400">{categories.get(task.category_id ?? "") ?? "General"}</td><td className="px-5 py-4 text-xs text-slate-400">Tier {task.tier_requirement}</td><td className="px-5 py-4"><Badge tone={task.is_sample ? "neutral" : "amber"}>{task.is_sample ? "Sample" : "Non-sample"}</Badge></td><td className="px-5 py-4"><Badge tone={task.status === "open" ? "green" : "neutral"}>{task.status}</Badge></td></tr>)}</tbody></table></div>}
-        <Pager param="task_page" page={taskPage} total={taskResult.count ?? 0} label="Tasks" anchor="tasks"/>
-      </section>
-      <section id="payouts" className="mt-14 scroll-mt-24"><SectionTitle eyebrow="Finance" title="Payout requests" detail="Transfers happen outside Gamdir. Only mark a request paid after the transfer completes; this records the reference and debits the wallet." count={payoutResult.error ? "Count unavailable" : `${payoutResult.count ?? 0} active`}/>
-        {payoutResult.error ? <Empty>Payout requests could not be loaded.</Empty> : payoutViews.length === 0 ? <Empty>No pending or approved payout requests.</Empty> : <div className="space-y-3">{payoutViews.map((payout) => <article key={payout.id} className={`${card} p-5`}><div className="flex flex-wrap items-start justify-between gap-4"><div><div className="flex flex-wrap items-center gap-3"><p className="text-xl font-semibold tracking-tight">{formatUsd(payout.amount_usd)}</p><Badge tone={payout.status === "pending" ? "amber" : "green"}>{payout.status}</Badge></div><p className="mt-2 text-xs text-slate-300">{emails.get(payout.user_id) ?? payout.user_id} · {payout.payout_method_type_snapshot === "Bank" ? "Bank account" : payout.payout_method_type_snapshot || "Legacy record"}</p><p className="mt-1.5 text-[10px] text-slate-500">{date(payout.created_at)} · request {payout.id.slice(0, 8)} · {payout.request_origin === "worker_request" ? "Contributor request" : "Legacy record"}</p></div></div><PayoutDestination method={payout.payout_method_type_snapshot} details={payout.details} unavailable={payout.detailsUnavailable}/>{payout.provider_reference && <p className="mt-3 text-xs text-slate-500">Transfer reference: {payout.provider_reference}</p>}{payout.reviewer_note && <p className="mt-3 text-xs leading-5 text-slate-400">Latest audit note: {payout.reviewer_note}</p>}
-          {payout.status === "pending" && <form action={updatePayoutStatus} className="mt-4 space-y-3"><input type="hidden" name="payout_id" value={payout.id}/><label className="block text-xs text-slate-400">Decision note<textarea name="reviewer_note" minLength={12} maxLength={600} required placeholder="Record the destination and balance review rationale." className={`${field} min-h-16`}/></label><div className="flex flex-wrap gap-2"><button name="next_status" value="approved" disabled={payout.detailsUnavailable} className={primary}>Approve for manual transfer</button><button name="next_status" value="rejected" className={secondary}>Reject request</button></div></form>}
-          {payout.status === "approved" && <form action={updatePayoutStatus} className="mt-4 grid gap-3 sm:grid-cols-2"><input type="hidden" name="payout_id" value={payout.id}/><label className="text-xs text-slate-400">Reference for transfer already made<input name="provider_reference" minLength={4} maxLength={200} required placeholder="Wise / bank / Airtm reference" className={field}/></label><label className="text-xs text-slate-400">Audit note<textarea name="reviewer_note" minLength={12} maxLength={600} required placeholder="Confirm date, amount and reconciliation." className={`${field} min-h-16`}/></label><div className="flex flex-wrap items-center gap-3 sm:col-span-2"><button name="next_status" value="paid" disabled={payout.detailsUnavailable} className={primary}>Mark as paid · debit wallet</button><span className="text-[10px] text-slate-500">Use only after the external transfer completes.</span></div></form>}{payout.reviewed_at && <p className="mt-3 text-[10px] text-slate-500">Reviewed {date(payout.reviewed_at)} by {emails.get(payout.reviewed_by ?? "") ?? "authorized admin"}</p>}</article>)}</div>}
-        <Pager param="payout_page" page={payoutPage} total={payoutResult.count ?? 0} label="Payout requests" anchor="payouts"/>
-      </section><p className="mt-12 border-t border-white/[.07] pt-5 text-[10px] text-slate-600">Gamdir operations · Admin {userId.slice(0, 8)}… · Counts reflect recorded rows only</p>
-    </div></div></main>;
+    </div>
+  );
 }

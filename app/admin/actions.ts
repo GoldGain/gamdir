@@ -4,6 +4,14 @@ import { redirect } from "next/navigation";
 import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
 import { decryptPayoutDetails } from "@/lib/payout-crypto";
+import { dueDateToIso } from "@/lib/task-assignment";
+import { renderAccountBannedEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
+
+const DOCS = "/admin/verification";
+const ASSESSMENTS = "/admin/assessments";
+const USERS = "/admin/users";
+const TASKS = "/admin/tasks";
+const PAYOUTS = "/admin/payouts";
 
 async function adminIdentity() {
   const userId = await currentUserId();
@@ -15,6 +23,19 @@ async function adminIdentity() {
 
 function clean(formData: FormData, key: string, max = 600) {
   return String(formData.get(key) ?? "").trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
+}
+
+function mailParam(delivery: GamdirEmailDelivery) {
+  return `&mail=${delivery}`;
+}
+
+async function accountContact(userId: string) {
+  const db = adminDb();
+  const [account, name] = await Promise.all([
+    db.from("gamdir_accounts").select("email,status").eq("id", userId).maybeSingle(),
+    db.from("gamdir_verifications").select("holder_name").eq("user_id", userId).eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  return { email: account.data?.email as string | undefined, status: account.data?.status as string | undefined, displayName: (name.data?.holder_name as string | undefined) ?? null };
 }
 
 // This distinct RPC exists only in the strict qualification migration. Without
@@ -32,15 +53,15 @@ export async function reviewCertificate(formData: FormData) {
   const decision = clean(formData, "decision", 20);
   const note = clean(formData, "reviewer_note");
   const holderConfirmed = formData.get("holder_confirmed") === "on";
-  if (!id || !["approved", "rejected"].includes(decision)) redirect("/admin?error=invalid#certificates");
-  if (decision === "rejected" && note.length < 12) redirect("/admin?error=review_note#certificates");
-  if (decision === "approved" && (note.length < 30 || !note.toLowerCase().startsWith("identity source:") || !holderConfirmed)) redirect("/admin?error=identity_source#certificates");
+  if (!id || !["approved", "rejected"].includes(decision)) redirect(`${DOCS}?error=invalid#documents`);
+  if (decision === "rejected" && note.length < 12) redirect(`${DOCS}?error=review_note#documents`);
+  if (decision === "approved" && (note.length < 30 || !note.toLowerCase().startsWith("identity source:") || !holderConfirmed)) redirect(`${DOCS}?error=identity_source#documents`);
 
   const { data: document, error: documentError } = await adminDb().from("gamdir_verifications")
     .select("user_id,certificate_file_path,resume_file_path").eq("id", id).maybeSingle();
-  if (documentError || !document) redirect("/admin?error=qualification_schema#certificates");
-  if (await strictQualificationState(document.user_id) === "unavailable") redirect("/admin?error=qualification_schema#certificates");
-  if (decision === "approved" && (!document.certificate_file_path || !document.resume_file_path)) redirect("/admin?error=documents#certificates");
+  if (documentError || !document) redirect(`${DOCS}?error=qualification_schema#documents`);
+  if (await strictQualificationState(document.user_id) === "unavailable") redirect(`${DOCS}?error=qualification_schema#documents`);
+  if (decision === "approved" && (!document.certificate_file_path || !document.resume_file_path)) redirect(`${DOCS}?error=documents#documents`);
 
   const { error } = await adminDb().rpc("review_gamdir_certificate", {
     p_verification_id: id,
@@ -50,12 +71,12 @@ export async function reviewCertificate(formData: FormData) {
     p_holder_confirmed: holderConfirmed,
   });
   if (error) {
-    if (error.message.includes("verification_not_pending")) redirect("/admin?error=stale#certificates");
-    if (error.message.includes("documents_required")) redirect("/admin?error=documents#certificates");
-    if (error.message.includes("identity") || error.message.includes("attestation")) redirect("/admin?error=identity_source#certificates");
-    redirect("/admin?error=review#certificates");
+    if (error.message.includes("verification_not_pending")) redirect(`${DOCS}?error=stale#documents`);
+    if (error.message.includes("documents_required")) redirect(`${DOCS}?error=documents#documents`);
+    if (error.message.includes("identity") || error.message.includes("attestation")) redirect(`${DOCS}?error=identity_source#documents`);
+    redirect(`${DOCS}?error=review#documents`);
   }
-  redirect("/admin?updated=certificate#certificates");
+  redirect(`${DOCS}?updated=certificate#documents`);
 }
 
 export async function reviewAssessmentAttempt(formData: FormData) {
@@ -63,13 +84,13 @@ export async function reviewAssessmentAttempt(formData: FormData) {
   const id = clean(formData, "attempt_id", 80);
   const decision = clean(formData, "decision", 20);
   const note = clean(formData, "reviewer_note");
-  if (!id || !["approved", "rejected"].includes(decision) || note.length < 12) redirect("/admin?error=assessment_note#assessments");
+  if (!id || !["approved", "rejected"].includes(decision) || note.length < 12) redirect(`${ASSESSMENTS}?error=assessment_note#pending`);
 
   const { data: attempt, error: attemptError } = await adminDb().from("gamdir_assessment_attempts").select("user_id").eq("id", id).maybeSingle();
-  if (attemptError || !attempt) redirect("/admin?error=stale#assessments");
+  if (attemptError || !attempt) redirect(`${ASSESSMENTS}?error=stale#pending`);
   const qualification = await strictQualificationState(attempt.user_id);
-  if (qualification === "unavailable") redirect("/admin?error=qualification_schema#assessments");
-  if (decision === "approved" && qualification !== "approved") redirect("/admin?error=documents#assessments");
+  if (qualification === "unavailable") redirect(`${ASSESSMENTS}?error=qualification_schema#pending`);
+  if (decision === "approved" && qualification !== "approved") redirect(`${ASSESSMENTS}?error=documents#pending`);
 
   const { error } = await adminDb().rpc("review_gamdir_assessment_attempt", {
     p_attempt_id: id,
@@ -78,13 +99,13 @@ export async function reviewAssessmentAttempt(formData: FormData) {
     p_note: note,
   });
   if (error) {
-    if (error.message.includes("assessment_not_pending_review")) redirect("/admin?error=stale#assessments");
-    if (error.message.includes("documents_not_approved")) redirect("/admin?error=documents#assessments");
-    if (error.message.includes("assessment_document_mismatch")) redirect("/admin?error=assessment_mismatch#assessments");
+    if (error.message.includes("assessment_not_pending_review")) redirect(`${ASSESSMENTS}?error=stale#pending`);
+    if (error.message.includes("documents_not_approved")) redirect(`${ASSESSMENTS}?error=documents#pending`);
+    if (error.message.includes("assessment_document_mismatch")) redirect(`${ASSESSMENTS}?error=assessment_mismatch#pending`);
     if (error.message.includes("admin_required")) redirect("/dashboard");
-    redirect("/admin?error=assessment_review#assessments");
+    redirect(`${ASSESSMENTS}?error=assessment_review#pending`);
   }
-  redirect("/admin?updated=assessment#assessments");
+  redirect(`${ASSESSMENTS}?updated=assessment#pending`);
 }
 
 export async function setAccountStatus(formData: FormData) {
@@ -92,7 +113,7 @@ export async function setAccountStatus(formData: FormData) {
   const id = clean(formData, "user_id", 80);
   const nextStatus = clean(formData, "next_status", 20);
   const note = clean(formData, "reviewer_note");
-  if (!id || !["active", "banned"].includes(nextStatus) || note.length < 12) redirect("/admin?error=account_note#users");
+  if (!id || !["active", "banned"].includes(nextStatus) || note.length < 12) redirect(`${USERS}?error=account_note#users`);
 
   const { error } = await adminDb().rpc("admin_set_gamdir_account_status", {
     p_admin_id: reviewerId,
@@ -101,12 +122,48 @@ export async function setAccountStatus(formData: FormData) {
     p_note: note,
   });
   if (error) {
-    if (error.message.includes("admin_account_protected") || error.message.includes("admin_cannot_change_own_status")) redirect("/admin?error=protected#users");
-    if (error.message.includes("account_status_unchanged")) redirect("/admin?error=stale#users");
+    if (error.message.includes("admin_account_protected") || error.message.includes("admin_cannot_change_own_status")) redirect(`${USERS}?error=protected#users`);
+    if (error.message.includes("account_status_unchanged")) redirect(`${USERS}?error=stale#users`);
     if (error.message.includes("admin_required")) redirect("/dashboard");
-    redirect("/admin?error=account_status#users");
+    redirect(`${USERS}?error=account_status#users`);
   }
-  redirect(`/admin?updated=${nextStatus === "banned" ? "banned" : "unbanned"}#users`);
+
+  let mail = "";
+  if (nextStatus === "banned") {
+    const contact = await accountContact(id);
+    if (contact.email) {
+      const delivery = await sendGamdirEmail({
+        to: contact.email,
+        userId: id,
+        kind: "account_banned",
+        rendered: renderAccountBannedEmail(),
+      });
+      mail = mailParam(delivery);
+    }
+  }
+  redirect(`${USERS}?updated=${nextStatus === "banned" ? "banned" : "unbanned"}${mail}#users`);
+}
+
+export async function sendReminder(formData: FormData) {
+  await adminIdentity();
+  const id = clean(formData, "user_id", 80);
+  if (!id) redirect(`${USERS}?error=invalid#users`);
+
+  const contact = await accountContact(id);
+  if (!contact.email) redirect(`${USERS}?error=reminder#users`);
+  if (contact.status !== "active") redirect(`${USERS}?error=reminder_inactive#users`);
+
+  const { data: allowed, error } = await adminDb().rpc("gamdir_reminder_allowed", { p_user_id: id });
+  if (error) redirect(`${USERS}?error=reminder#users`);
+  if (allowed !== true) redirect(`${USERS}?error=reminder_wait#users`);
+
+  const delivery = await sendGamdirEmail({
+    to: contact.email,
+    userId: id,
+    kind: "task_reminder",
+    data: { workerName: contact.displayName },
+  });
+  redirect(`${USERS}?updated=reminder${mailParam(delivery)}#users`);
 }
 
 export async function updatePayoutStatus(formData: FormData) {
@@ -115,19 +172,19 @@ export async function updatePayoutStatus(formData: FormData) {
   const nextStatus = clean(formData, "next_status", 20);
   const reference = clean(formData, "provider_reference", 200);
   const note = clean(formData, "reviewer_note");
-  if (!id || !["approved", "rejected", "paid"].includes(nextStatus) || note.length < 12) redirect("/admin?error=payout_note#payouts");
-  if (nextStatus === "paid" && reference.length < 4) redirect("/admin?error=reference#payouts");
+  if (!id || !["approved", "rejected", "paid"].includes(nextStatus) || note.length < 12) redirect(`${PAYOUTS}?error=payout_note#payouts`);
+  if (nextStatus === "paid" && reference.length < 4) redirect(`${PAYOUTS}?error=reference#payouts`);
 
   if (nextStatus !== "rejected") {
     const { data: payout, error } = await adminDb().from("gamdir_payouts")
       .select("request_origin,payout_method_type_snapshot,payout_method_details_snapshot").eq("id", id).maybeSingle();
-    if (error || !payout) redirect("/admin?error=stale#payouts");
+    if (error || !payout) redirect(`${PAYOUTS}?error=stale#payouts`);
     if (payout.request_origin === "worker_request") {
       try {
         if (!["Wise", "Bank", "Airtm"].includes(payout.payout_method_type_snapshot ?? "")) throw new Error("Missing payout method");
         decryptPayoutDetails(payout.payout_method_details_snapshot);
       } catch {
-        redirect("/admin?error=payout_details#payouts");
+        redirect(`${PAYOUTS}?error=payout_details#payouts`);
       }
     }
   }
@@ -141,12 +198,93 @@ export async function updatePayoutStatus(formData: FormData) {
   });
   if (error) {
     const message = error.message ?? "";
-    if (message.includes("payout_transition_invalid")) redirect("/admin?error=transition#payouts");
-    if (message.includes("payout_reference_required")) redirect("/admin?error=reference#payouts");
-    if (message.includes("payout_insufficient_wallet")) redirect("/admin?error=wallet#payouts");
+    if (message.includes("payout_transition_invalid")) redirect(`${PAYOUTS}?error=transition#payouts`);
+    if (message.includes("payout_reference_required")) redirect(`${PAYOUTS}?error=reference#payouts`);
+    if (message.includes("payout_insufficient_wallet")) redirect(`${PAYOUTS}?error=wallet#payouts`);
     if (message.includes("admin_required")) redirect("/dashboard");
-    if (message.includes("payout_not_found")) redirect("/admin?error=stale#payouts");
-    redirect("/admin?error=payout_save#payouts");
+    if (message.includes("payout_not_found")) redirect(`${PAYOUTS}?error=stale#payouts`);
+    redirect(`${PAYOUTS}?error=payout_save#payouts`);
   }
-  redirect("/admin?updated=payout#payouts");
+  redirect(`${PAYOUTS}?updated=payout#payouts`);
+}
+
+export async function createTask(formData: FormData) {
+  const adminId = await adminIdentity();
+  const title = clean(formData, "title", 160);
+  const description = clean(formData, "description", 2000);
+  const instructions = clean(formData, "instructions", 8000);
+  const categoryId = clean(formData, "category_id", 80);
+  const tier = Number.parseInt(clean(formData, "tier_requirement", 4), 10);
+  const rate = Number.parseFloat(clean(formData, "pay_rate_usd", 20));
+  const isSample = formData.get("is_sample") === "on";
+
+  if (title.length < 4 || instructions.length < 10 || !Number.isFinite(tier) || !Number.isFinite(rate)) redirect(`${TASKS}?error=task_create#tasks`);
+
+  const { error } = await adminDb().rpc("admin_create_gamdir_task", {
+    p_admin_id: adminId,
+    p_title: title,
+    p_description: description || null,
+    p_instructions: instructions,
+    p_category_id: categoryId || null,
+    p_tier_requirement: tier,
+    p_pay_rate_usd: rate,
+    p_is_sample: isSample,
+  });
+  if (error) redirect(`${TASKS}?error=task_create#tasks`);
+  redirect(`${TASKS}?updated=created#tasks`);
+}
+
+export async function setTaskArchived(formData: FormData) {
+  const adminId = await adminIdentity();
+  const id = clean(formData, "task_id", 80);
+  const archived = clean(formData, "archived", 4) === "1";
+  if (!id) redirect(`${TASKS}?error=task_archive#tasks`);
+  const { error } = await adminDb().rpc("admin_set_gamdir_task_archived", {
+    p_admin_id: adminId,
+    p_task_id: id,
+    p_archived: archived,
+  });
+  if (error) redirect(`${TASKS}?error=task_archive#tasks`);
+  redirect(`${TASKS}?updated=${archived ? "archived" : "restored"}#tasks`);
+}
+
+export async function assignTask(formData: FormData) {
+  const adminId = await adminIdentity();
+  const taskId = clean(formData, "task_id", 80);
+  const userId = clean(formData, "user_id", 80);
+  const dueDate = clean(formData, "due_date", 10);
+  const note = clean(formData, "note", 600);
+  if (!taskId || !userId) redirect(`${TASKS}?error=assignment#tasks`);
+
+  const dueAt = dueDateToIso(dueDate);
+  if (dueDate && !dueAt) redirect(`${TASKS}?error=assignment#tasks`);
+
+  const { data: task } = await adminDb().from("gamdir_tasks").select("title,status").eq("id", taskId).maybeSingle();
+  const { error } = await adminDb().rpc("admin_assign_gamdir_task", {
+    p_admin_id: adminId,
+    p_task_id: taskId,
+    p_user_id: userId,
+    p_due_at: dueAt,
+    p_note: note || null,
+  });
+  if (error) {
+    if (error.message.includes("worker_not_qualified")) redirect(`${TASKS}?error=assignment_qualified#tasks`);
+    if (error.message.includes("worker_inactive")) redirect(`${TASKS}?error=assignment_inactive#tasks`);
+    if (error.message.includes("worker_must_be_contributor")) redirect(`${TASKS}?error=assignment_admin#tasks`);
+    if (error.message.includes("task_not_open")) redirect(`${TASKS}?error=assignment_closed#tasks`);
+    redirect(`${TASKS}?error=assignment#tasks`);
+  }
+
+  let mail = "";
+  const contact = await accountContact(userId);
+  if (contact.email) {
+    const delivery = await sendGamdirEmail({
+      to: contact.email,
+      userId,
+      kind: "task_assigned",
+      data: { workerName: contact.displayName, taskTitle: task?.title ?? "Assigned task", dueDate: dueAt ? new Date(dueAt).toLocaleDateString("en-US", { dateStyle: "medium" }) : null },
+    });
+    mail = mailParam(delivery);
+  }
+  redirect(`${TASKS}?updated=assigned${mail}#tasks`);
 }

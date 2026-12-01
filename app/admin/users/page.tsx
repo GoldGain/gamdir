@@ -1,0 +1,134 @@
+import type { Metadata } from "next";
+import { requireAdmin } from "@/lib/admin";
+import { adminDb } from "@/lib/db";
+import { formatUsd } from "@/lib/currency";
+import { adminErrorCopy, adminUpdatedCopy, mailSuffixCopy } from "@/lib/admin-messages";
+import AdminNotice from "../notice";
+import { Badge, Card, Empty, ErrorBanner, PageHeader, Pager, TableHead, TableShell, fieldClass, formatDateTime } from "@/components/admin/ui";
+import { AccountStatusDialog, ReminderButton } from "@/components/admin/user-actions";
+import { PAGE_SIZE, pageIndex, searchTerm } from "../data";
+
+export const metadata: Metadata = { title: "User management", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
+
+type Search = { error?: string; updated?: string; mail?: string; q?: string; page?: string };
+
+type AdminUser = {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  certificate_id: string | null;
+  assessment_score: number | null;
+  wallet_balance_usd: number | string;
+  status: string;
+  role: string | null;
+  created_at: string;
+  ban_reason: string | null;
+  document_status: string | null;
+  qualified: boolean;
+  total_count: number;
+};
+
+function documentTone(status: string | null): "green" | "amber" | "red" | "neutral" {
+  if (status === "approved") return "green";
+  if (status === "pending") return "amber";
+  if (status === "rejected") return "red";
+  return "neutral";
+}
+
+export default async function UserManagementPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const { userId } = await requireAdmin();
+  const params = await searchParams;
+  const query = searchTerm(params.q);
+  const page = pageIndex(params.page);
+  const db = adminDb();
+  const [usersResult, activeResult, bannedResult] = await Promise.all([
+    db.rpc("list_gamdir_admin_users", { p_admin_id: userId, p_query: query || null, p_offset: page * PAGE_SIZE, p_limit: PAGE_SIZE }),
+    db.from("gamdir_accounts").select("id", { count: "exact", head: true }).eq("status", "active"),
+    db.from("gamdir_accounts").select("id", { count: "exact", head: true }).eq("status", "banned"),
+  ]);
+
+  const users = (usersResult.data ?? []) as AdminUser[];
+  const total = users[0]?.total_count ? Number(users[0].total_count) : 0;
+  const notice = params.updated ? `${adminUpdatedCopy[params.updated] ?? "Record updated."}${mailSuffixCopy(params.mail)}` : null;
+
+  return (
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Operations / User management"
+        title="People on Gamdir"
+        description="Every account, its qualification state and its standing. Bans take effect immediately and revoke active sessions."
+      />
+
+      {params.error && <AdminNotice key={`error-${params.error}`} error message={adminErrorCopy[params.error] ?? "The account operation was not completed."} />}
+      {notice && <AdminNotice key={`updated-${params.updated}-${params.mail}`} error={false} message={notice} />}
+      {usersResult.error && <ErrorBanner>User records could not be loaded. A blank table is not proof that no accounts exist.</ErrorBanner>}
+
+      <section aria-label="Account summary" className="grid gap-3 sm:grid-cols-3">
+        <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Accounts</p><p className="mt-2 font-mono text-2xl text-white">{usersResult.error ? "—" : total || (query ? "0" : users.length)}</p></Card>
+        <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Active</p><p className="mt-2 font-mono text-2xl text-white">{activeResult.error ? "—" : activeResult.count ?? 0}</p></Card>
+        <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Banned</p><p className="mt-2 font-mono text-2xl text-white">{bannedResult.error ? "—" : bannedResult.count ?? 0}</p></Card>
+      </section>
+
+      <section id="users" className="scroll-mt-24">
+        <form action="/admin/users" className="mb-4 flex flex-wrap items-end gap-3">
+          <label className="min-w-0 flex-1 text-xs text-slate-300 sm:max-w-sm">
+            Search by email or holder name
+            <input name="q" defaultValue={query} maxLength={120} placeholder="worker@example.com" className={fieldClass} />
+          </label>
+          <button className="rounded-lg border border-white/12 px-4 py-2.5 text-xs text-slate-300 transition hover:text-white">Search</button>
+          {query && <a href="/admin/users" className="pb-2.5 text-[11px] text-slate-500 hover:text-white">Clear</a>}
+        </form>
+
+        {usersResult.error ? (
+          <Empty title="User records could not be loaded">Refresh before banning, reinstating or sending reminders.</Empty>
+        ) : users.length === 0 ? (
+          <Empty title={query ? "No accounts match that search" : "No accounts yet"}>Names appear only after an approved certificate provides a holder name.</Empty>
+        ) : (
+          <>
+            <TableShell caption="All Gamdir accounts" minWidth={1080}>
+              <TableHead columns={["User", "Status", "Qualification", "Wallet", "Actions"]} />
+              <tbody>
+                {users.map((user) => {
+                  const isAdmin = user.role === "admin";
+                  return (
+                    <tr key={user.user_id} className="border-t border-white/[.06] align-top">
+                      <td className="px-4 py-4">
+                        <p className="text-sm font-medium text-white">{user.display_name || <span className="text-slate-500">Name not provided</span>}</p>
+                        <p className="mt-1 max-w-64 truncate text-[11px] text-slate-400" title={user.email}>{user.email}</p>
+                        <p className="mt-1 text-[10px] text-slate-600">{isAdmin ? "Administrator · " : ""}Joined {formatDateTime(user.created_at)}</p>
+                      </td>
+                      <td className="px-4 py-4">
+                        <Badge tone={user.status === "banned" ? "red" : "green"}>{user.status}</Badge>
+                        {user.ban_reason && <p className="mt-2 max-w-48 text-[10px] leading-4 text-slate-500">{user.ban_reason}</p>}
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={documentTone(user.document_status)}>docs: {user.document_status ?? "none"}</Badge>
+                          <Badge tone={user.qualified ? "green" : "neutral"}>{user.qualified ? "Qualified" : "Not qualified"}</Badge>
+                        </div>
+                        <p className="mt-2 font-mono text-[10px] text-slate-500">{user.certificate_id ? `Cert ${user.certificate_id}` : "No certificate ID"} · Score {user.assessment_score == null ? "—" : `${user.assessment_score}/10`}</p>
+                      </td>
+                      <td className="px-4 py-4 font-mono text-xs text-slate-200">{formatUsd(user.wallet_balance_usd)}</td>
+                      <td className="px-4 py-4">
+                        {isAdmin ? (
+                          <span className="text-[11px] text-slate-500">Protected administrator</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            <AccountStatusDialog userId={user.user_id} email={user.email} displayName={user.display_name} status={user.status} banReason={user.ban_reason} />
+                            <ReminderButton userId={user.user_id} />
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </TableShell>
+            <Pager basePath="/admin/users" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ q: query }} />
+          </>
+        )}
+        <p className="mt-3 text-[11px] leading-5 text-slate-600">A ban increments the session version, blocks sign-in and protected routes, and sends the suspension email. Administrators and your own account are protected here.</p>
+      </section>
+    </div>
+  );
+}

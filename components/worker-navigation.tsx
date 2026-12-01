@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { signOut } from "@/app/dashboard/actions";
 
-export type WorkerNavKey = "dashboard" | "marketplace" | "qualification" | "learning" | "activity" | "profile" | "payouts" | "settings";
+export type WorkerNavKey = "dashboard" | "tasks" | "marketplace" | "qualification" | "learning" | "activity" | "profile" | "payouts" | "settings";
 type WorkerNavigationProps = { active: WorkerNavKey; email?: string | null; isAdmin?: boolean };
 const links: { label: string; href: string; key: WorkerNavKey }[] = [
-  { label: "Overview", href: "/dashboard", key: "dashboard" }, { label: "Marketplace", href: "/dashboard#marketplace", key: "marketplace" }, { label: "Qualification", href: "/dashboard/verify", key: "qualification" }, { label: "Learning", href: "/dashboard/learning", key: "learning" }, { label: "Activity", href: "/dashboard/activity", key: "activity" }, { label: "Profile", href: "/dashboard/profile", key: "profile" }, { label: "Payouts", href: "/dashboard/payouts", key: "payouts" }, { label: "Settings", href: "/dashboard/settings", key: "settings" },
+  { label: "Overview", href: "/dashboard", key: "dashboard" }, { label: "My tasks", href: "/dashboard/tasks", key: "tasks" }, { label: "Marketplace", href: "/dashboard#marketplace", key: "marketplace" }, { label: "Qualification", href: "/dashboard/verify", key: "qualification" }, { label: "Learning", href: "/dashboard/learning", key: "learning" }, { label: "Activity", href: "/dashboard/activity", key: "activity" }, { label: "Profile", href: "/dashboard/profile", key: "profile" }, { label: "Payouts", href: "/dashboard/payouts", key: "payouts" }, { label: "Settings", href: "/dashboard/settings", key: "settings" },
 ];
 
 export function WorkerNavigation({ active, email, isAdmin = false }: WorkerNavigationProps) {

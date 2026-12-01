@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { adminDb } from "@/lib/db";
 import { sendGamdirAuthEmail } from "@/lib/auth-email";
 import { enforceAuthRateLimit, requestIpBucketValue } from "@/lib/auth-rate-limit";
+import { loginRateSubjects } from "@/lib/login-policy";
 import { setSession, verifyPassword } from "@/lib/session";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -22,10 +23,7 @@ export async function signIn(formData: FormData) {
     redirect("/login?error=unavailable");
   }
   if (!ip) redirect("/login?error=unavailable");
-  const rate = await enforceAuthRateLimit("login", [
-    { kind: "ip", value: ip, limit: 60, windowSeconds: 900, blockSeconds: 900 },
-    { kind: "email", value: email, limit: 8, windowSeconds: 900, blockSeconds: 900 },
-  ]);
+  const rate = await enforceAuthRateLimit("login", loginRateSubjects(ip, email));
   if (rate === "limited") redirect("/login?error=rate");
   if (rate === "unavailable") redirect("/login?error=unavailable");
 

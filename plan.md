@@ -37,7 +37,7 @@ The existing production release is `1e5f061` on `GoldGain/gamdir` main (the prev
 
 - Google cautions against scaled low-value pages and recommends people-first content: [spam policies](https://developers.google.com/search/docs/essentials/spam-policies) and [AI-search guidance](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide).
 - Structured data must be visible and accurate: [Organization](https://developers.google.com/search/docs/appearance/structured-data/organization) and [review snippets](https://developers.google.com/search/docs/appearance/structured-data/review-snippet).
-- A sitemap is discovery support, not an indexing guarantee: [Google sitemap overview](https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview). OpenAI documents separate ChatGPT Search and training crawlers: [OpenAI bots](https://developers.openai.com/api/docs/bots).
+- A sitemap is discovery support, not an indexing guarantee: [Google sitemap overview](https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview). OpenAI documents separate ChatGPT Search and training crawlers: [OpenAI bots](https://openai.com/index/introducing-chatgpt-search/).
 - Vercel documents its client-IP header and proxy behavior at [request headers](https://vercel.com/docs/headers/request-headers); [MDN’s X-Forwarded-For security notes](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-For) caution against trusting arbitrary proxy chains.
 
 ## November 2026 qualification and UX overhaul
@@ -54,3 +54,39 @@ Extend the authenticated worker area into a truthful multi-page workspace withou
 Extend the admin area with a dedicated analytics page and read-only audit center, while preserving the existing overview queues and transactional actions. Every admin route calls `requireAdmin`; analytics and audit data are derived from existing metrics, review, account-status and payout-event records. Make queue health, failure states, pagination, actor/target context and mobile horizontal scrolling clear. Keep sensitive payout details limited to the already-authorized decrypted destination view.
 
 The route manifest at `public/manus-routes.json` is synchronized with the new page routes. Validation uses the repository's tests, TypeScript/build checks, local synthetic SQL fixtures only, and live unauthenticated route smoke checks. Do not create production records or use an owner password.
+
+## December 2026 operations console overhaul
+
+### Requested behaviour (verbatim requirements)
+
+**Application and document approval flow (worker side).** A logged-in worker sees a step-by-step tracker: Step 1 Upload Certificate & Resume (Pending), Step 2 Admin Document Review (Locked), Step 3 Take 10-Question Assessment (Locked), Step 4 Admin Assessment Review (Locked), Step 5 Task Access Unlocked. The uploader states accepted formats (PDF, JPG) and maximum sizes, shows a loading progress bar during upload, and a rejected submission shows the red banner “Action Required: Your documents were rejected. Reason: [Admin Reason]. Please re-upload.”
+
+**Admin portal.** Rebuild with a persistent sidebar that collapses to a mobile hamburger menu, in the deep navy/teal Gamdir theme. Overview shows Total Users, Pending Documents, Pending Assessments, Tasks Assigned and Total Paid. The Verification Queue is a clean table with name, email, Certificate ID, preview links for the PDF certificate and resume, plus Approve Documents and Reject (with reason). Assessment Review lists users who passed the 10-question test with their score and Approve (unlocks tasks) / Reject. User Management lists all users with a Ban User action.
+
+**Private task assignment and email.** The admin Task Management tab stores a library of 100+ tasks. Each task has an Assign Task action that searches for a specific verified worker and assigns the task directly. Workers only see work under “My Assigned Tasks.” Resend emails from `Gamdir <noreply@gamdir.com>`: assignment (“New Task Assigned. Log in to review the instructions.”), admin reminder (“Action Required: You have pending tasks on Gamdir.”) and ban (“Account Suspended. Your Gamdir account has been suspended due to a violation of our platform terms.”).
+
+**Technical fixes.** Login rate limiting is 20 attempts per 15 minutes per IP so normal users are not blocked; all database access uses parameterized queries/RPC arguments; mobile tables scroll horizontally.
+
+### Implementation approach
+
+- **Routes.** The admin portal becomes a route-per-tab workspace under `app/admin`: `/admin` (Overview), `/admin/verification`, `/admin/assessments`, `/admin/users`, `/admin/tasks`, `/admin/payouts`, plus the existing `/admin/analytics` and `/admin/audit`. `app/admin/layout.tsx` calls `requireAdmin` once, renders the persistent `AdminShell` and supplies live queue badges. Worker pages gain `/dashboard/tasks` (“My Assigned Tasks”) and the dashboard gains the five-step tracker.
+- **Data.** A single additive migration adds `gamdir_task_assignments`, `gamdir_email_events`, task authorship/archive columns, and service-role-only, fixed-search-path RPCs: `get_gamdir_admin_overview`, `list_gamdir_admin_users`, `list_gamdir_admin_tasks`, `search_gamdir_workers`, `admin_create_gamdir_task`, `admin_set_gamdir_task_archived`, `admin_assign_gamdir_task`, and `get_gamdir_worker_assignments`. Assignment validates that the task is open and the worker is an active, qualified non-admin account; every admin function re-checks the caller's role from the database. All values travel as bound RPC/PostgREST parameters.
+- **Emails.** `lib/email.ts` renders Gamdir-branded Resend payloads, sends from `Gamdir <noreply@gamdir.com>`, times out after 10 seconds, and records sent/failed/skipped outcomes in `gamdir_email_events`. Missing `RESEND_API_KEY` degrades to a truthful “email not sent” state instead of a false success.
+- **Uploader.** `components/qualification/upload-form.tsx` is a client component that validates type and size before sending, uploads with `XMLHttpRequest` so `upload.onprogress` can drive an accessible progress bar, and navigates to the server's redirect result when finished. The existing server route keeps its magic-byte checks, origin check and 2 MB per-file limit.
+- **Rate limiting.** `lib/login-policy.ts` centralizes the 20-attempts/15-minutes IP bucket consumed by the sign-in action and asserted by tests; the per-email bucket stays at 8 attempts to protect individual accounts.
+- **Testing.** Unit tests cover step-state derivation, email templates, assignment eligibility rules, upload validation and the login policy; a source-scan test enforces that database calls use parameterized clients/RPC objects. `next build` remains the integration gate.
+
+### Design direction
+
+- **Design movement.** Swiss-grid enterprise control room — dense information, strict alignment, calm surfaces — tuned to a deep-sea palette.
+- **Core principles.** Operational clarity first; one accent color per meaning (teal = healthy/action, amber = waiting, rose = action required); hierarchy through hairlines and space rather than boxes-in-boxes; every state readable at a glance on a phone.
+- **Color philosophy.** Deep navy (`#081320` → `#0f1d2e`) reads as a calm, trustworthy operations floor; teal (`#2ee6c8`) marks progress and primary action; a muted ice-blue marks links; amber and rose are reserved for queues and blocks. No decorative gradients compete with data.
+- **Layout paradigm.** A fixed 264 px navigation rail with a compact top bar; content flows in full-width bands (metrics row → queue table → detail) with generous 32–40 px gutters and sticky table headers, never a centered card grid.
+- **Signature elements.** (1) The five-step “rail” tracker with numbered nodes, connecting line and state chips. (2) Uppercase mono micro-labels with wide tracking above every section. (3) Queue pulse dots on the sidebar that mirror live counts.
+- **Interaction philosophy.** Destructive or consequential actions (reject, ban, assign) open a focused dialog that states the consequence and requires a reason; everything else is a single click. Rows are the unit of action.
+- **Animation.** 160–220 ms ease-out fades and 2 px lifts only; the progress bar animates its fill; no looping motion; full `prefers-reduced-motion` compliance inherited from globals.
+- **Typography system.** System UI sans for interface text with tight tracking on headings; `ui-monospace` for labels, IDs, scores and counts; three sizes only (11/13/15 px body, 28–40 px page titles).
+- **Brand essence.** A qualification-first work platform for careful people — measured, exacting, transparent.
+- **Brand voice.** Direct operational sentences. “Three documents are waiting for your decision.” / “This task is now assigned to one worker.”
+- **Wordmark & logo.** Existing teal “g” tile plus lowercase `gamdir`; in admin, a thin teal rule and the word `operations` in mono.
+- **Signature brand color.** Gamdir teal `#2ee6c8`.
