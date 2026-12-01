@@ -153,7 +153,7 @@ export function CreateTaskDialog({ categories }: { categories: { id: string; nam
           </label>
           <label className="flex items-start gap-2.5 rounded-xl border border-white/[.07] bg-[#081320] px-4 py-3 text-xs leading-5 text-slate-300">
             <input type="checkbox" name="is_sample" defaultChecked className="mt-0.5 h-4 w-4 accent-[#2ee6c8]" />
-            <span>This is a sample / practice brief. Keep it checked unless the task comes from an authorized client brief with confirmed terms — sample rows are labeled as practice in the marketplace.</span>
+            <span>Mark as sample or test data. Keep it checked for demos and practice-only entries; clear it only for approved AI training work with confirmed source material and a rate.</span>
           </label>
           <div className="flex justify-end gap-2 border-t border-white/[.07] pt-4">
             <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
@@ -174,4 +174,3 @@ export function ArchiveTaskButton({ taskId, archived }: { taskId: string; archiv
     </form>
   );
 }
-

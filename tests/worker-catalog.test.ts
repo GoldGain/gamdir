@@ -12,7 +12,7 @@ test("catalog views contain only summaries for both qualified and unqualified vi
     const view = taskCardView(row, "General", verified);
     assert.deepEqual(view, {
       id: "example", title: "Practice", category: "General", description: "A summary",
-      tier: 3, verified, isSample: true,
+      tier: 3, payRateUsd: 0, verified, isSample: true,
     });
     assert.equal("instructions" in view, false);
     assert.equal("pay" in view, false);
@@ -20,9 +20,10 @@ test("catalog views contain only summaries for both qualified and unqualified vi
   }
 });
 
-test("live cards also omit instructions and rates", () => {
+test("paid training cards show the per-task rate but never expose restricted instructions", () => {
   const view = taskCardView({ ...row, is_sample: false }, "General", true);
   assert.equal(view.isSample, false);
+  assert.equal(view.payRateUsd, 42);
   assert.equal("instructions" in view, false);
   assert.equal("pay" in view, false);
 });

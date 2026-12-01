@@ -133,7 +133,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
             <Pager basePath="/admin/tasks" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ q: query, category }} />
           </>
         )}
-        <p className="mt-3 text-[11px] leading-5 text-slate-600">Sample briefs are practice material. Only mark a task non-sample when it comes from an authorized client brief with confirmed terms — the marketplace labels sample rows as unpaid practice.</p>
+        <p className="mt-3 text-[11px] leading-5 text-slate-600">Sample records remain available for internal testing. Only mark AI training work non-sample after source material and its per-task rate are confirmed; those tasks appear in the contributor catalog.</p>
       </section>
     </div>
   );

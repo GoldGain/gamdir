@@ -32,7 +32,7 @@ export function PublicPageFrame({ eyebrow, title, lead, children }: { eyebrow: s
       <footer className="border-t border-white/[.07]">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-5 py-8 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <Link href="/" className="font-semibold tracking-[-.02em] text-slate-300">gamdir</Link>
-          <span>No qualification fees · No referral rewards · Samples are not paid work</span>
+          <span>AI training tasks · Clear per-task rates · No access fees</span>
         </div>
       </footer>
     </main>

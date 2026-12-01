@@ -62,7 +62,7 @@ export default async function MyTasksPage() {
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[.19em] text-[#7edfcf]">Contributor workspace <span className="mx-2 text-slate-600">/</span> My tasks</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] sm:text-4xl">My assigned tasks</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">Only briefs assigned to you by a Gamdir administrator appear here. Practice briefs are unpaid training material.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">Your private AI training assignments, task instructions and due dates appear here after a Gamdir administrator assigns them.</p>
           </div>
           <Link href="/dashboard#marketplace" className="inline-flex items-center gap-2 rounded-lg border border-white/12 px-4 py-2.5 text-sm text-slate-200 transition hover:border-[#2ee6c8]/40 hover:text-white">Browse marketplace ↗</Link>
         </header>
@@ -88,7 +88,7 @@ export default async function MyTasksPage() {
                 <article key={item.assignment_id} className="rounded-2xl border border-white/[.08] bg-[#0f1d2e]/70 p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">{item.category_name || "General"} · {item.is_sample ? "Practice · unpaid" : Number(item.pay_rate_usd) > 0 ? formatUsd(item.pay_rate_usd) : "Paid brief"}</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">{item.category_name || "General"} · {item.is_sample ? "Sample" : Number(item.pay_rate_usd) > 0 ? `${formatUsd(item.pay_rate_usd)} per task` : "Rate not set"}</p>
                       <h3 className="mt-2 text-base font-semibold text-white">{item.title}</h3>
                     </div>
                     <span className={`rounded-full border px-2.5 py-1 text-[10px] font-medium ${tone[assignmentStatusTone(item.status)]}`}>{assignmentStatusLabel(item.status)}</span>
