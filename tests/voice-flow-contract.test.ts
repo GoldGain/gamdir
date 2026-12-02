@@ -8,6 +8,7 @@ const recording = readFileSync(new URL("../app/api/voice/sessions/[sessionId]/re
 const worker = readFileSync(new URL("../supabase/functions/voice-cleaner/index.ts", import.meta.url), "utf8");
 const actions = readFileSync(new URL("../app/dashboard/voice-actions.ts", import.meta.url), "utf8");
 const hardening = readFileSync(new URL("../supabase/migrations/202612020003_voice_lifecycle_hardening.sql", import.meta.url), "utf8");
+const invocationAuth = readFileSync(new URL("../supabase/migrations/20261202131500_voice_cleanup_invocation_auth.sql", import.meta.url), "utf8");
 const startRoute = readFileSync(new URL("../app/api/voice/sessions/[sessionId]/start/route.ts", import.meta.url), "utf8");
 const livekit = readFileSync(new URL("../lib/voice-livekit.ts", import.meta.url), "utf8");
 
@@ -101,6 +102,16 @@ test("cleanup never deletes a recording while Egress is active and unresolved op
   assert.match(worker, /if \(resolveError\) throw resolveError/);
   assert.match(worker, /if \(recordError\) throw recordError/);
   assert.match(hardening, /alert\.alert_type IN \('recording_delete_failed','room_end_failed','egress_stalled'\)/);
+});
+
+test("cleanup invocation uses a Vault-generated token, a stored digest, and restricted validation", () => {
+  assert.match(invocationAuth, /gen_random_bytes\(48\)/);
+  assert.match(invocationAuth, /vault\.create_secret/);
+  assert.match(invocationAuth, /token_digest = extensions\.digest/);
+  assert.match(invocationAuth, /GRANT EXECUTE ON FUNCTION public\.gamdir_voice_cleanup_authorize\(text\) TO service_role/);
+  assert.match(worker, /x-voice-cleanup-secret/);
+  assert.match(worker, /gamdir_voice_cleanup_authorize/);
+  assert.doesNotMatch(worker, /VOICE_CLEANUP_INVOCATION_SECRET/);
 });
 
 test("a mid-start failure stops known Egress and records its state before reporting failure", () => {

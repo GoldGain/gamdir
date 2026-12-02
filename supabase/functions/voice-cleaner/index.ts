@@ -1,22 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { LiveKitAPI } from "npm:livekit-server-sdk@2.20.1";
 
-function equalSecret(candidate: string, expected: string) {
-  return candidate.length === expected.length && candidate.length > 0 && (() => {
-    let diff = 0;
-    for (let i = 0; i < candidate.length; i++) diff |= candidate.charCodeAt(i) ^ expected.charCodeAt(i);
-    return diff === 0;
-  })();
-}
-
 function messageOf(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
 Deno.serve(async (request) => {
-  const expected = Deno.env.get("VOICE_CLEANUP_INVOCATION_SECRET") ?? "";
-  const authorization = request.headers.get("authorization") ?? "";
-  if (!expected || !equalSecret(authorization, `Bearer ${expected}`)) return new Response("Unauthorized", { status: 401 });
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
 
   const url = Deno.env.get("SUPABASE_URL") ?? "";
@@ -27,6 +16,15 @@ Deno.serve(async (request) => {
   if (!url || !serviceKey) return new Response("Cleaner service credentials are missing", { status: 503 });
 
   const db = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const invocationSecret = request.headers.get("x-voice-cleanup-secret") ?? "";
+  if (!/^[0-9a-f]{96}$/.test(invocationSecret)) return new Response("Unauthorized", { status: 401 });
+  const { data: authorized, error: authorizationError } = await db.rpc("gamdir_voice_cleanup_authorize", { p_candidate: invocationSecret });
+  if (authorizationError) {
+    console.error("Voice cleaner authorization check failed", authorizationError.message);
+    return new Response("Cleaner authorization unavailable", { status: 503 });
+  }
+  if (authorized !== true) return new Response("Unauthorized", { status: 401 });
+
   const failures: string[] = [];
   try {
     const nowDate = new Date();
