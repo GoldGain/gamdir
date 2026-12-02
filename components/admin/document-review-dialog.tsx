@@ -36,16 +36,8 @@ export function DocumentReviewDialog({ verificationId, applicant, certificateId,
           <form action={reviewCertificate} className="mt-5 space-y-4">
             <input type="hidden" name="verification_id" value={verificationId} />
             <input type="hidden" name="decision" value="approved" />
-            <label className="block text-xs text-slate-300">
-              Independent identity source
-              <textarea name="reviewer_note" minLength={30} maxLength={600} required rows={4} placeholder="Identity source: checked the issuer's public registry, compared the holder name and confirmed the certificate number." className={fieldClass} />
-            </label>
-            <label className="flex items-start gap-2.5 text-xs leading-5 text-slate-300">
-              <input type="checkbox" name="holder_confirmed" required className="mt-0.5 h-4 w-4 accent-[#2ee6c8]" />
-              <span>I independently verified the issuer and matched the holder to this applicant.</span>
-            </label>
             {!ready && <p className="rounded-lg border border-amber-300/25 bg-amber-300/[.06] px-3 py-2 text-xs leading-5 text-amber-100">Both the certificate and resume must be present. Reject this submission and ask the worker to upload complete documents.</p>}
-            <p className="text-[11px] leading-5 text-slate-500">Approving documents unlocks Step 3 (the 10-question assessment). It never grants task access by itself.</p>
+            <p className="text-[11px] leading-5 text-slate-500">Approve after reviewing the uploaded documents. This unlocks the 10-question assessment only; it does not grant task access.</p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
               <SubmitButton className={primaryButton} pendingLabel="Approving…" disabled={!ready}>Approve documents</SubmitButton>

@@ -52,10 +52,8 @@ export async function reviewCertificate(formData: FormData) {
   const id = clean(formData, "verification_id", 80);
   const decision = clean(formData, "decision", 20);
   const note = clean(formData, "reviewer_note");
-  const holderConfirmed = formData.get("holder_confirmed") === "on";
   if (!id || !["approved", "rejected"].includes(decision)) redirect(`${DOCS}?error=invalid#documents`);
   if (decision === "rejected" && note.length < 12) redirect(`${DOCS}?error=review_note#documents`);
-  if (decision === "approved" && (note.length < 30 || !note.toLowerCase().startsWith("identity source:") || !holderConfirmed)) redirect(`${DOCS}?error=identity_source#documents`);
 
   const { data: document, error: documentError } = await adminDb().from("gamdir_verifications")
     .select("user_id,certificate_file_path,resume_file_path").eq("id", id).maybeSingle();
@@ -67,13 +65,12 @@ export async function reviewCertificate(formData: FormData) {
     p_verification_id: id,
     p_reviewer_id: reviewerId,
     p_decision: decision,
-    p_note: note,
-    p_holder_confirmed: holderConfirmed,
+    p_note: decision === "approved" ? null : note,
   });
   if (error) {
     if (error.message.includes("verification_not_pending")) redirect(`${DOCS}?error=stale#documents`);
     if (error.message.includes("documents_required")) redirect(`${DOCS}?error=documents#documents`);
-    if (error.message.includes("identity") || error.message.includes("attestation")) redirect(`${DOCS}?error=identity_source#documents`);
+    if (error.message.includes("applicant_attestation") || error.message.includes("documents_required")) redirect(`${DOCS}?error=documents#documents`);
     redirect(`${DOCS}?error=review#documents`);
   }
   redirect(`${DOCS}?updated=certificate#documents`);

@@ -136,7 +136,7 @@ export default async function VerificationQueuePage({ searchParams }: { searchPa
             <Pager basePath="/admin/verification" pageParam="page" page={page} total={pendingResult.count ?? 0} pageSize={PAGE_SIZE} />
           </>
         )}
-        <p className="mt-3 text-[11px] leading-5 text-slate-600">A registry response is an issuer signal only. Approval still requires an independent identity-source note and a holder match.</p>
+        <p className="mt-3 text-[11px] leading-5 text-slate-600">Review the uploaded certificate and resume, then approve to unlock the assessment or reject with a reason. Certalyx results are optional issuer evidence and do not require a special approval note.</p>
       </section>
 
       <section aria-label="Recent decisions">
