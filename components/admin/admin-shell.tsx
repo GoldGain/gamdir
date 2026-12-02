@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/app/dashboard/actions";
 
-type IconName = "overview" | "verify" | "assessment" | "users" | "tasks" | "payouts" | "analytics" | "audit";
+type IconName = "overview" | "verify" | "assessment" | "users" | "tasks" | "payouts" | "analytics" | "audit" | "audio";
 
 type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean };
 
@@ -20,6 +20,7 @@ function Icon({ name }: { name: IconName }) {
   if (name === "tasks") return <svg {...common}><rect x="4" y="4" width="16" height="17" rx="2" /><path d="M8 3v3m8-3v3M8 11h8M8 15h5" /></svg>;
   if (name === "payouts") return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M16 15h2" /></svg>;
   if (name === "analytics") return <svg {...common}><path d="M4 19V5m0 14h16" /><path d="m7 15 3-4 3 2 5-7" /></svg>;
+  if (name === "audio") return <svg {...common}><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" /></svg>;
   return <svg {...common}><path d="M4 4h16v16H4z" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>;
 }
 
@@ -30,6 +31,7 @@ const titles: Record<string, string> = {
   "/admin/users": "User Management",
   "/admin/tasks": "Task Library",
   "/admin/payouts": "Payout Requests",
+  "/admin/voice-review": "Voice Conversation Review",
   "/admin/analytics": "Analytics",
   "/admin/audit": "Audit Log",
 };
@@ -59,6 +61,7 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
     { label: "Work", items: [
       { href: "/admin/tasks", label: "Task Library", icon: "tasks", badge: badges.assignments },
       { href: "/admin/payouts", label: "Payout Requests", icon: "payouts" },
+      { href: "/admin/voice-review", label: "Voice Conversation Review", icon: "audio" },
     ] },
     { label: "Insights", items: [
       { href: "/admin/analytics", label: "Analytics", icon: "analytics" },
