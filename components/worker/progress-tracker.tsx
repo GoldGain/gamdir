@@ -18,7 +18,7 @@ function glyph(state: QualificationStepState) {
 
 export function ProgressTracker({ steps }: { steps: QualificationStep[] }) {
   return (
-    <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Application progress">
+    <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Application progress">
       {steps.map((step) => {
         const t = tone[step.state];
         const locked = step.state === "locked";

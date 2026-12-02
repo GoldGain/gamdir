@@ -13,7 +13,6 @@ export const metadata: Metadata = { title: "Admin overview", robots: { index: fa
 type Overview = {
   total_users: number;
   pending_documents: number;
-  pending_assessments: number;
   tasks_assigned: number;
   active_assignments: number;
   total_paid_usd: number | string;
@@ -27,17 +26,17 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
   const { userId } = await requireAdmin();
   const params = await searchParams;
   const db = adminDb();
-  const [overviewResult, documentsResult, assessmentsResult, assignmentsResult, emailsResult] = await Promise.all([
+  const [overviewResult, documentsResult, assessmentResults, assignmentsResult, emailsResult] = await Promise.all([
     db.rpc("get_gamdir_admin_overview", { p_admin_id: userId }),
     db.from("gamdir_verifications").select("id,user_id,holder_name,certificate_id,submitted_at").eq("status", "pending").order("submitted_at", { ascending: true }).limit(4),
-    db.from("gamdir_assessment_attempts").select("id,user_id,score,submitted_at").in("review_status", ["pending_review", "pending_admin_review"]).order("submitted_at", { ascending: true }).limit(4),
+    db.from("gamdir_assessment_attempts").select("id,user_id,score,passed,review_status,submitted_at").order("submitted_at", { ascending: false }).limit(4),
     db.from("gamdir_task_assignments").select("id,task_id,user_id,status,assigned_at").order("assigned_at", { ascending: false }).limit(5),
     db.from("gamdir_email_events").select("id,recipient,kind,status,created_at").order("created_at", { ascending: false }).limit(5),
   ]);
 
   const overview = ((overviewResult.data ?? []) as Overview[])[0] ?? null;
   const documents = documentsResult.data ?? [];
-  const assessments = assessmentsResult.data ?? [];
+  const assessments = assessmentResults.data ?? [];
   const assignments = assignmentsResult.data ?? [];
   const notifications = emailsResult.data ?? [];
   const taskIds = [...new Set(assignments.map((row) => row.task_id).filter((id): id is string => Boolean(id)))];
@@ -49,11 +48,11 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
     ...assignments.map((row) => row.user_id),
   ]);
 
-  const loadError = overviewResult.error || documentsResult.error || assessmentsResult.error || assignmentsResult.error || emailsResult.error;
+  const loadError = overviewResult.error || documentsResult.error || assessmentResults.error || assignmentsResult.error || emailsResult.error;
   const metrics = [
     { label: "Total users", value: overview ? String(overview.total_users) : "—", detail: "Registered accounts", tone: "blue" as const, href: "/admin/users" },
     { label: "Pending documents", value: overview ? String(overview.pending_documents) : "—", detail: "Awaiting document review", tone: overview && overview.pending_documents > 0 ? "amber" as const : "green" as const, href: "/admin/verification" },
-    { label: "Pending assessments", value: overview ? String(overview.pending_assessments) : "—", detail: "Passed, awaiting a decision", tone: overview && overview.pending_assessments > 0 ? "amber" as const : "green" as const, href: "/admin/assessments" },
+    { label: "Assessment pass mark", value: "8/10", detail: "Passing scores auto-approved", tone: "green" as const, href: "/admin/assessments" },
     { label: "Tasks assigned", value: overview ? String(overview.tasks_assigned) : "—", detail: `${overview?.active_assignments ?? 0} still active`, tone: "blue" as const, href: "/admin/tasks" },
     { label: "Total paid", value: overview ? formatUsd(overview.total_paid_usd) : "—", detail: "Recorded completed payouts", tone: "green" as const, href: "/admin/payouts" },
   ];
@@ -102,23 +101,23 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
         </Card>
 
         <Card className="p-5">
-          <SectionHeader eyebrow="Queue 02" title="Assessment reviews" detail="Passing attempts need a separate decision before tasks unlock." action={<Badge tone={assessments.length ? "amber" : "green"}>{overview?.pending_assessments ?? assessments.length} waiting</Badge>} />
-          {assessmentsResult.error ? <p className="text-xs text-rose-200">The assessment queue could not be loaded.</p> : assessments.length === 0 ? (
-            <Empty title="No assessments awaiting review">Passing 8/10 attempts appear here.</Empty>
+          <SectionHeader eyebrow="Automatic grading" title="Assessment outcomes" detail="A score of 8/10 or higher is automatically approved; failures receive a 24-hour cooldown." action={<Badge tone="green">No admin decision</Badge>} />
+          {assessmentResults.error ? <p className="text-xs text-rose-200">Assessment outcomes could not be loaded.</p> : assessments.length === 0 ? (
+            <Empty title="No assessment attempts yet">Passing scores are approved by the system when submitted.</Empty>
           ) : (
             <ul className="divide-y divide-white/[.06]">
               {assessments.map((row) => (
                 <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0">
                   <div className="min-w-0">
                     <p className="truncate text-sm text-white">{emails.get(row.user_id) ?? row.user_id}</p>
-                    <p className="truncate text-[11px] text-slate-500">Score {row.score}/10 · waiting {waitingFor(row.submitted_at)}</p>
+                    <p className="truncate text-[11px] text-slate-500">Score {row.score}/10 · {row.passed && row.review_status === "approved" ? "auto-approved" : "failed or historical result"} · {formatDateTime(row.submitted_at)}</p>
                   </div>
-                  <Link href="/admin/assessments#pending" className="font-mono text-[11px] text-[#8bf1e2] hover:underline">Review →</Link>
+                  <Link href="/admin/assessments" className="font-mono text-[11px] text-[#8bf1e2] hover:underline">Results →</Link>
                 </li>
               ))}
             </ul>
           )}
-          <Link href="/admin/assessments" className="mt-4 inline-block text-[11px] font-medium text-slate-400 hover:text-white">All assessment reviews →</Link>
+          <Link href="/admin/assessments" className="mt-4 inline-block text-[11px] font-medium text-slate-400 hover:text-white">All assessment outcomes →</Link>
         </Card>
       </section>
 

@@ -26,7 +26,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const pageNumber = Number.parseInt(pageParam ?? "0", 10);
   const page = Number.isSafeInteger(pageNumber) && pageNumber >= 0 ? Math.min(pageNumber, 40000) : 0;
   const db = adminDb();
-  const [profileResult, categoriesResult, tasksResult, documentResult, attemptResult, readiness, approvedDocument, pendingDocuments, pendingAssessment] = await Promise.all([
+  const [profileResult, categoriesResult, tasksResult, documentResult, attemptResult, readiness, approvedDocument, pendingDocuments] = await Promise.all([
     db.from("gamdir_profiles").select("email,tier_level,role").eq("id", userId).maybeSingle(),
     db.from("gamdir_categories").select("id,name").order("name").limit(500),
     db.rpc("list_gamdir_public_tasks", { p_query: query || null, p_category: category || null, p_offset: page * CATALOG_PAGE_SIZE, p_limit: CATALOG_PAGE_SIZE }),
@@ -35,7 +35,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     getReviewReadiness(),
     db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
     db.from("gamdir_verifications").select("id").eq("user_id", userId).eq("status", "pending").limit(1).maybeSingle(),
-    db.from("gamdir_assessment_attempts").select("id").eq("user_id", userId).in("review_status", ["pending_review", "pending_admin_review"]).limit(1).maybeSingle(),
   ]);
   if (profileResult.error || !profileResult.data) redirect("/login?error=status");
   const profile = profileResult.data;
@@ -47,8 +46,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const rejectedReason = rejectionReason(qualification.document);
   // Only the explicit not-approved exception permits a new submission; unexpected RPC errors fail closed.
   const documentsNotApproved = approvedDocument.error?.code === "P0001" && approvedDocument.error.message.includes("documents_not_approved");
-  const assessmentPending = ["pending_review", "pending_admin_review"].includes(attemptResult.data?.review_status ?? "");
-  const allowDocumentSubmission = !documentResult.error && !attemptResult.error && !pendingDocuments.error && !pendingAssessment.error && !readiness.error && readiness.ready && documentsNotApproved && document?.status !== "pending" && !assessmentPending && !pendingDocuments.data && !pendingAssessment.data;
+  const allowDocumentSubmission = !documentResult.error && !attemptResult.error && !pendingDocuments.error && !readiness.error && readiness.ready && documentsNotApproved && document?.status !== "pending" && !pendingDocuments.data;
   const rows = (tasksResult.data ?? []) as (WorkerTaskRow & { category_name: string | null; total_count: number | string })[];
   const totalCatalog = rows[0]?.total_count == null ? 0 : Number(rows[0].total_count);
   const allCategories = categoriesResult.data ?? [];
@@ -86,7 +84,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_280px]">
         <section className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5 sm:p-6" aria-label="Application progress">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Five steps to task access</h2><p className="mt-1 text-xs text-slate-500">Each step unlocks only after an administrator approves the one before it.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Four steps to task access</h2><p className="mt-1 text-xs text-slate-500">Documents remain admin-reviewed; an 8/10 assessment pass is approved automatically.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
           <div className="mt-5"><ProgressTracker steps={steps} /></div>
         </section>
         <WorkerRail qualification={qualification} nextHref={qualification.qualified ? "#marketplace" : "/dashboard/verify"} nextLabel={qualification.qualified ? "Open marketplace" : "Continue qualification"} />

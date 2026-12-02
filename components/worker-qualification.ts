@@ -16,7 +16,7 @@ export async function getWorkerQualification(userId: string, tier: number): Prom
     const db = adminDb();
     const [document, attempt] = await Promise.all([
       db.from("gamdir_verifications").select("id,status,reviewed_by,reviewed_at,certificate_file_path,resume_file_path,reviewer_note,submitted_at").eq("user_id", userId).order("submitted_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
-      db.from("gamdir_assessment_attempts").select("challenge_id,score,passed,review_status,reviewed_by,submitted_at,assessment_version").eq("user_id", userId).order("submitted_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
+      db.from("gamdir_assessment_attempts").select("challenge_id,score,passed,review_status,reviewed_at,submitted_at,assessment_version").eq("user_id", userId).order("submitted_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
     ]);
     if (document.error || attempt.error) return { qualified: false, unavailable: true, document: null, attempt: null };
     const doc = document.data;

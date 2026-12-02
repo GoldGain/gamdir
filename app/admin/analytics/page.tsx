@@ -16,18 +16,17 @@ function CountRow({ label, value, detail }: { label: string; value: number | nul
 export default async function AdminAnalyticsPage() {
   const { userId } = await requireAdmin();
   const db = adminDb();
-  const [metricsResult, usersResult, documentsResult, assessmentsResult, tasksResult, payoutsResult, paidEventsResult, assignmentsResult] = await Promise.all([
+  const [metricsResult, usersResult, documentsResult, tasksResult, payoutsResult, paidEventsResult, assignmentsResult] = await Promise.all([
     db.rpc("get_gamdir_admin_metrics", { p_admin_id: userId }),
     db.from("gamdir_accounts").select("id", { count: "exact", head: true }).limit(1),
     db.from("gamdir_verifications").select("id", { count: "exact", head: true }).eq("status", "pending").limit(1),
-    db.from("gamdir_assessment_attempts").select("id", { count: "exact", head: true }).in("review_status", ["pending_review", "pending_admin_review"]).limit(1),
     db.from("gamdir_tasks").select("id", { count: "exact", head: true }).eq("status", "open").limit(1),
     db.from("gamdir_payouts").select("id", { count: "exact", head: true }).in("status", ["pending", "approved"]).limit(1),
     db.from("gamdir_payout_events").select("id", { count: "exact", head: true }).eq("event_type", "paid").limit(1),
     db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).in("status", ["assigned", "in_progress"]).limit(1),
   ]);
   const metrics = ((metricsResult.data ?? []) as Metrics[])[0] ?? null;
-  const results = [usersResult, documentsResult, assessmentsResult, tasksResult, payoutsResult, paidEventsResult, assignmentsResult];
+  const results = [usersResult, documentsResult, tasksResult, payoutsResult, paidEventsResult, assignmentsResult];
   const unavailable = results.some((result) => result.error) || Boolean(metricsResult.error);
 
   return (
@@ -50,10 +49,9 @@ export default async function AdminAnalyticsPage() {
       <section className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-white">Queue workload</h2>
-          <p className="mt-2 text-xs leading-5 text-slate-500">Current rows requiring attention, using the same statuses as the overview.</p>
+          <p className="mt-2 text-xs leading-5 text-slate-500">Current records that require attention. Assessment scoring is automatic: a pass at 8/10 is not an admin queue item.</p>
           <div className="mt-4">
             <CountRow label="Verification reviews" value={documentsResult.error ? null : documentsResult.count ?? 0} detail="Documents with pending status" />
-            <CountRow label="Assessment reviews" value={assessmentsResult.error ? null : assessmentsResult.count ?? 0} detail="Pending review or pending admin review" />
             <CountRow label="Active assignments" value={assignmentsResult.error ? null : assignmentsResult.count ?? 0} detail="Assigned or in progress" />
             <CountRow label="Payout requests" value={payoutsResult.error ? null : payoutsResult.count ?? 0} detail="Pending or approved" />
           </div>

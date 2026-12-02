@@ -34,7 +34,7 @@ export async function submitAssessment(formData: FormData) {
     redirect("/dashboard/assessment?error=config");
   }
 
-  const { error } = await db.rpc("submit_gamdir_assessment_v2", {
+  const { data: submission, error } = await db.rpc("submit_gamdir_assessment_v2", {
     p_user_id: userId,
     p_challenge_id: challenge.id,
     p_score: graded.score,
@@ -45,12 +45,15 @@ export async function submitAssessment(formData: FormData) {
   if (error) {
     if (error.message.includes("documents_not_approved")) redirect("/dashboard/verify?error=documents");
     if (error.message.includes("assessment_cooldown")) redirect("/dashboard/assessment?cooldown=1");
-    if (error.message.includes("assessment_review_pending")) redirect("/dashboard/assessment?result=pending_review");
     if (error.message.includes("assessment_challenge_expired_or_invalid")) redirect("/dashboard/assessment?error=challenge");
     if (error.message.includes("assessment_challenge_expired")) redirect("/dashboard/assessment?error=expired");
     if (error.message.includes("assessment_challenge_invalid")) redirect("/dashboard/assessment?error=challenge");
     redirect("/dashboard/assessment?error=save");
   }
 
-  redirect(graded.passed ? "/dashboard/assessment?result=pending_review" : "/dashboard/assessment?result=failed");
+  const result = Array.isArray(submission) ? submission[0] : submission;
+  if (!result || result.passed !== graded.passed || result.review_status !== (graded.passed ? "approved" : "not_required")) {
+    redirect("/dashboard/assessment?error=save");
+  }
+  redirect(graded.passed ? "/dashboard?verified=1" : "/dashboard/assessment?result=failed");
 }

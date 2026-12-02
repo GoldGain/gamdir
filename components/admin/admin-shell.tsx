@@ -5,17 +5,16 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/app/dashboard/actions";
 
-type IconName = "overview" | "verify" | "assessment" | "users" | "tasks" | "payouts" | "analytics" | "audit" | "audio";
+type IconName = "overview" | "verify" | "users" | "tasks" | "payouts" | "analytics" | "audit" | "audio";
 
 type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean };
 
-export type AdminBadges = { documents: number; assessments: number; assignments: number };
+export type AdminBadges = { documents: number; assignments: number };
 
 function Icon({ name }: { name: IconName }) {
   const common = { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
   if (name === "overview") return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg>;
   if (name === "verify") return <svg {...common}><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></svg>;
-  if (name === "assessment") return <svg {...common}><path d="M6 3h12v18H6z" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>;
   if (name === "users") return <svg {...common}><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" /></svg>;
   if (name === "tasks") return <svg {...common}><rect x="4" y="4" width="16" height="17" rx="2" /><path d="M8 3v3m8-3v3M8 11h8M8 15h5" /></svg>;
   if (name === "payouts") return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M16 15h2" /></svg>;
@@ -27,7 +26,7 @@ function Icon({ name }: { name: IconName }) {
 const titles: Record<string, string> = {
   "/admin": "Overview",
   "/admin/verification": "Verification Queue",
-  "/admin/assessments": "Assessment Review",
+  "/admin/assessments": "Assessment Outcomes",
   "/admin/users": "User Management",
   "/admin/tasks": "Task Library",
   "/admin/payouts": "Payout Requests",
@@ -55,7 +54,6 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
     { label: "Operations", items: [
       { href: "/admin", label: "Overview", icon: "overview", exact: true },
       { href: "/admin/verification", label: "Verification Queue", icon: "verify", badge: badges.documents },
-      { href: "/admin/assessments", label: "Assessment Review", icon: "assessment", badge: badges.assessments },
       { href: "/admin/users", label: "User Management", icon: "users" },
     ] },
     { label: "Work", items: [

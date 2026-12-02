@@ -8,7 +8,6 @@ import { dueDateToIso } from "@/lib/task-assignment";
 import { renderAccountBannedEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
 
 const DOCS = "/admin/verification";
-const ASSESSMENTS = "/admin/assessments";
 const USERS = "/admin/users";
 const TASKS = "/admin/tasks";
 const PAYOUTS = "/admin/payouts";
@@ -74,35 +73,6 @@ export async function reviewCertificate(formData: FormData) {
     redirect(`${DOCS}?error=review#documents`);
   }
   redirect(`${DOCS}?updated=certificate#documents`);
-}
-
-export async function reviewAssessmentAttempt(formData: FormData) {
-  const reviewerId = await adminIdentity();
-  const id = clean(formData, "attempt_id", 80);
-  const decision = clean(formData, "decision", 20);
-  const note = clean(formData, "reviewer_note");
-  if (!id || !["approved", "rejected"].includes(decision) || note.length < 12) redirect(`${ASSESSMENTS}?error=assessment_note#pending`);
-
-  const { data: attempt, error: attemptError } = await adminDb().from("gamdir_assessment_attempts").select("user_id").eq("id", id).maybeSingle();
-  if (attemptError || !attempt) redirect(`${ASSESSMENTS}?error=stale#pending`);
-  const qualification = await strictQualificationState(attempt.user_id);
-  if (qualification === "unavailable") redirect(`${ASSESSMENTS}?error=qualification_schema#pending`);
-  if (decision === "approved" && qualification !== "approved") redirect(`${ASSESSMENTS}?error=documents#pending`);
-
-  const { error } = await adminDb().rpc("review_gamdir_assessment_attempt", {
-    p_attempt_id: id,
-    p_reviewer_id: reviewerId,
-    p_decision: decision,
-    p_note: note,
-  });
-  if (error) {
-    if (error.message.includes("assessment_not_pending_review")) redirect(`${ASSESSMENTS}?error=stale#pending`);
-    if (error.message.includes("documents_not_approved")) redirect(`${ASSESSMENTS}?error=documents#pending`);
-    if (error.message.includes("assessment_document_mismatch")) redirect(`${ASSESSMENTS}?error=assessment_mismatch#pending`);
-    if (error.message.includes("admin_required")) redirect("/dashboard");
-    redirect(`${ASSESSMENTS}?error=assessment_review#pending`);
-  }
-  redirect(`${ASSESSMENTS}?updated=assessment#pending`);
 }
 
 export async function setAccountStatus(formData: FormData) {

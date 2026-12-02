@@ -10,7 +10,6 @@ type Props = {
   expiresAt: string;
   questions: AssessmentQuestion[];
   cooldownUntil?: string | null;
-  pendingReview?: boolean;
   result?: string;
   previousScore?: number | null;
 };
@@ -28,7 +27,7 @@ function Countdown({ until, label }: { until: string; label: string }) {
   return <span aria-label={label} className="font-mono text-[#7eb6ff]">{hours.toString().padStart(2, "0")}:{minutes.toString().padStart(2, "0")}:{seconds.toString().padStart(2, "0")}</span>;
 }
 
-export function AssessmentClient({ challengeId, expiresAt, questions, cooldownUntil, pendingReview, result, previousScore }: Props) {
+export function AssessmentClient({ challengeId, expiresAt, questions, cooldownUntil, result, previousScore }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const [answered, setAnswered] = useState(0);
   const reduceMotion = useReducedMotion();
@@ -41,17 +40,18 @@ export function AssessmentClient({ challengeId, expiresAt, questions, cooldownUn
 
   return (
     <div>
-      {pendingReview && (
+      {result === "approved" && (
         <section role="status" className="mb-6 rounded-2xl border border-[#26d6c2]/25 bg-[#26d6c2]/[.06] p-5 sm:p-7">
-          <p className="font-mono text-[10px] uppercase tracking-[.16em] text-[#26d6c2]">Assessment submitted</p>
-          <h2 className="mt-2 text-xl font-semibold text-white">Your result is awaiting admin review.</h2>
-          <p className="mt-3 text-sm leading-6 text-slate-300">{typeof previousScore === "number" ? `You scored ${previousScore}/10. ` : ""}A passing score is not an approval. The contributor board stays locked until an authorized administrator reviews the attempt and records a decision.</p>
-          <a href="/dashboard/verify" className="mt-5 inline-flex rounded-full border border-white/15 px-5 py-2.5 text-xs text-white hover:border-[#4f8cff]">View other qualification details</a>
+          <p className="font-mono text-[10px] uppercase tracking-[.16em] text-[#26d6c2]">Assessment approved</p>
+          <h2 className="mt-2 text-xl font-semibold text-white">You passed. Task access is unlocked.</h2>
+          <p className="mt-3 text-sm leading-6 text-slate-300">{typeof previousScore === "number" ? `You scored ${previousScore}/10. ` : ""}Your passing score was automatically approved.</p>
+          <a href="/dashboard" className="mt-5 inline-flex rounded-full bg-[#5be0cd] px-5 py-2.5 text-xs font-semibold text-[#09211e]">Open your dashboard</a>
         </section>
       )}
       {result === "failed" && (
-        <div className="mb-6 rounded-2xl border border-amber-300/20 bg-amber-400/10 p-5 text-sm text-amber-100">
-          You scored {previousScore ?? 0}/10. The qualification standard is 8/10. A failed attempt starts a 24-hour lockout; immediate retakes are blocked.
+        <div role="status" className="mb-6 rounded-2xl border border-amber-300/20 bg-amber-400/10 p-5 text-sm text-amber-100">
+          <h2 className="font-semibold">Failed</h2>
+          <p className="mt-2">You scored {previousScore ?? 0}/10. The pass mark is 8/10. Retakes are locked for 24 hours.</p>
         </div>
       )}
       {cooldownUntil && Date.parse(cooldownUntil) > Date.now() ? (
@@ -61,7 +61,7 @@ export function AssessmentClient({ challengeId, expiresAt, questions, cooldownUn
           <p className="mt-3 text-sm leading-6 text-slate-300">A failed or rejected attempt cannot be repeated immediately. Your next attempt becomes available in <Countdown until={cooldownUntil} label="Retake cooldown" />.</p>
           <a href="/dashboard/verify" className="mt-6 inline-flex rounded-full border border-white/15 px-5 py-2.5 text-sm text-white hover:border-[#4f8cff]">Return to verification</a>
         </div>
-      ) : pendingReview ? null : (
+      ) : result === "approved" ? null : (
         <form ref={formRef} action={submitAssessment} onChange={refreshProgress} className="space-y-4">
           <input type="hidden" name="challenge_id" value={challengeId} />
           <div className="sticky top-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#0d1725]/90 px-4 py-3 shadow-xl backdrop-blur">
@@ -88,8 +88,8 @@ export function AssessmentClient({ challengeId, expiresAt, questions, cooldownUn
               {question.kind === "single" && <div className="mt-5 grid gap-2">{question.options?.map((option) => <label key={option.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/8 bg-[#0c1624] px-4 py-3 text-sm text-slate-200 transition hover:border-[#4f8cff]/45 has-[:checked]:border-[#4f8cff]/70 has-[:checked]:bg-[#4f8cff]/10"><input type="radio" required name={`answer_${question.id}`} value={option.id} className="mt-1 accent-[#4f8cff]" /><span>{option.label}</span></label>)}</div>}
             </motion.fieldset>
           ))}
-          <div className="rounded-2xl border border-[#4f8cff]/20 bg-[#4f8cff]/[.07] p-5 text-sm leading-6 text-slate-300">Passing requires at least <strong className="text-white">8 of 10</strong> correct. A failed attempt locks the assessment for 24 hours. A passing result remains pending until an administrator approves it. Your synthetic responses and score are stored for authorized review.</div>
-          <button type="submit" disabled={questions.length !== 10 || answered !== 10} className="w-full rounded-full bg-[#4f8cff] px-6 py-3.5 text-sm font-semibold text-[#07101a] transition hover:bg-[#74a8ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7eb6ff] disabled:cursor-not-allowed disabled:opacity-40">{answered === questions.length ? "Submit for qualification review" : `Complete all ten tasks to submit · ${answered}/10`}</button>
+          <div className="rounded-2xl border border-[#4f8cff]/20 bg-[#4f8cff]/[.07] p-5 text-sm leading-6 text-slate-300">A score of <strong className="text-white">8 of 10</strong> or higher is automatically approved. A failed attempt locks retakes for 24 hours. Your synthetic responses and score are securely recorded.</div>
+          <button type="submit" disabled={questions.length !== 10 || answered !== 10} className="w-full rounded-full bg-[#4f8cff] px-6 py-3.5 text-sm font-semibold text-[#07101a] transition hover:bg-[#74a8ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7eb6ff] disabled:cursor-not-allowed disabled:opacity-40">{answered === questions.length ? "Submit assessment" : `Complete all ten tasks to submit · ${answered}/10`}</button>
         </form>
       )}
     </div>

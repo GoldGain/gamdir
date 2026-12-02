@@ -19,25 +19,23 @@ import { MAX_DOCUMENT_BYTES, validateDocumentFile } from "@/lib/upload-policy";
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("application tracker always renders five ordered steps and locks everything before the documents", () => {
+test("application tracker renders four ordered steps and locks everything before the documents", () => {
   const steps = qualificationSteps({ document: null, attempt: null, qualified: false });
-  assert.deepEqual(steps.map((step) => step.id), [1, 2, 3, 4, 5]);
-  assert.deepEqual(steps.map((step) => step.key), ["documents", "document-review", "assessment", "assessment-review", "access"]);
+  assert.deepEqual(steps.map((step) => step.id), [1, 2, 3, 4]);
+  assert.deepEqual(steps.map((step) => step.key), ["documents", "document-review", "assessment", "access"]);
   assert.equal(steps[0].state, "action");
   assert.equal(steps[1].state, "locked");
   assert.equal(steps[2].state, "locked");
   assert.equal(steps[3].state, "locked");
-  assert.equal(steps[4].state, "locked");
   assert.equal(nextQualificationStep(steps)?.key, "documents");
 });
 
-test("pending documents keep the assessment locked and the review step pending", () => {
+test("pending documents keep the assessment locked", () => {
   const steps = qualificationSteps({ document: { status: "pending", reviewerNote: null }, attempt: null, qualified: false });
   assert.equal(steps[0].label, "Submitted");
   assert.equal(steps[1].state, "pending");
   assert.equal(steps[2].state, "locked");
   assert.equal(steps[3].state, "locked");
-  assert.equal(steps[4].state, "locked");
 });
 
 test("a rejected submission exposes the reviewer reason and asks for a re-upload", () => {
@@ -53,26 +51,23 @@ test("a rejected submission exposes the reviewer reason and asks for a re-upload
   assert.equal(rejectionReason(null), null);
 });
 
-test("approved documents unlock the assessment, and a passing attempt waits for the admin review", () => {
+test("approved documents unlock the assessment, and an approved 8/10 pass unlocks tasks without a reviewer", () => {
   const ready = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: null, qualified: false });
   assert.equal(ready[1].state, "complete");
   assert.equal(ready[2].state, "action");
   assert.equal(ready[3].state, "locked");
-  assert.equal(ready[4].state, "locked");
 
-  const passing = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: { score: 9, passed: true, reviewStatus: "pending_admin_review" }, qualified: false });
+  const passing = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: { score: 8, passed: true, reviewStatus: "approved" }, qualified: true });
   assert.equal(passing[2].state, "complete");
-  assert.equal(passing[3].state, "pending");
-  assert.equal(passing[4].state, "locked");
-
-  const qualified = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: { score: 9, passed: true, reviewStatus: "approved" }, qualified: true });
-  assert.equal(qualified[4].state, "unlocked");
-  assert.equal(nextQualificationStep(qualified), null);
+  assert.equal(passing[3].state, "unlocked");
+  assert.equal(nextQualificationStep(passing), null);
 });
 
-test("failed attempts and unavailable status keep later steps locked", () => {
-  const failed = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: { score: 5, passed: false, reviewStatus: "rejected" }, qualified: false });
+test("failed attempts remain below qualification and show the Failed result without assessment review", () => {
+  const failed = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: { score: 7, passed: false, reviewStatus: "not_required" }, qualified: false });
+  assert.equal(failed[2].state, "action");
   assert.equal(failed[3].state, "locked");
+  assert.match(source("components/assessment-client.tsx"), /<h2[^>]*>Failed<\/h2>/);
   const unavailable = qualificationSteps({ document: null, attempt: null, qualified: false, unavailable: true });
   assert.ok(unavailable.every((step) => step.state === "locked" && step.label === "Unavailable"));
 });

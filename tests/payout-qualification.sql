@@ -35,6 +35,7 @@ CREATE TABLE public.gamdir_tasks (is_sample boolean);
 \ir ../supabase/migrations/202611180002_worker_payout_summary.sql
 \ir ../supabase/migrations/202611189901_strict_worker_qualification.sql
 \ir ../supabase/migrations/202611189902_strict_payout_qualification.sql
+\ir ../supabase/migrations/202612020004_assessment_auto_approval.sql
 
 BEGIN;
 CREATE FUNCTION pg_temp.expect_payout_error(p_user uuid, p_amount numeric, expected text) RETURNS void
@@ -68,6 +69,7 @@ DECLARE
   d uuid;
   c uuid;
   att uuid;
+  tier integer;
   v_payout_id uuid;
   v_payout_id2 uuid;
   summary record;
@@ -94,9 +96,18 @@ BEGIN
   SELECT challenge_id INTO c FROM public.start_gamdir_assessment(w,qs,'2026-11-v3');
   SELECT jsonb_agg(jsonb_build_object('question_id',q, 'value','fixture') ORDER BY ord) INTO answers FROM unnest(qs) WITH ORDINALITY AS item(q,ord);
   SELECT attempt_id INTO att FROM public.submit_gamdir_assessment_v2(w,c,8::smallint,answers,qs,'2026-11-v3');
-  PERFORM pg_temp.expect_payout_error(w, 10, 'payout_qualification_required'); -- passing, pending admin
-  PERFORM public.review_gamdir_assessment_attempt(att,a,'approved','Synthetic review for testing only');
-  IF NOT public.gamdir_qualification_is_complete(w) THEN RAISE EXCEPTION 'Approved test flow not recognized'; END IF;
+  IF NOT public.gamdir_qualification_is_complete(w) THEN RAISE EXCEPTION 'Automatic 8/10 pass did not qualify worker'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.gamdir_assessment_attempts WHERE id=att AND review_status='approved' AND reviewed_at IS NOT NULL AND reviewed_by IS NULL) THEN
+    RAISE EXCEPTION 'Automatic assessment approval is missing its system timestamp or has a human reviewer';
+  END IF;
+  SELECT tier_level INTO tier FROM public.gamdir_profiles WHERE id=w;
+  IF tier < 1 THEN RAISE EXCEPTION 'Automatic pass did not raise worker to Tier 1'; END IF;
+  BEGIN
+    PERFORM public.create_gamdir_payout_request(w,10);
+    RAISE EXCEPTION 'automatic_qualification_probe_completed';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'automatic_qualification_probe_completed' THEN RAISE; END IF;
+  END;
 
   UPDATE public.gamdir_profiles SET tier_level=0 WHERE id=w;
   PERFORM pg_temp.expect_payout_error(w, 10, 'payout_qualification_required'); -- strict check does not replace tier
@@ -104,7 +115,7 @@ BEGIN
   DELETE FROM storage.objects WHERE bucket_id='gamdir-qualification-documents' AND name=resume;
   PERFORM pg_temp.expect_payout_error(w, 10, 'payout_qualification_required'); -- revoked/missing stored file
   INSERT INTO storage.objects(bucket_id,name) VALUES ('gamdir-qualification-documents',resume);
-  UPDATE public.gamdir_assessment_attempts SET review_status='rejected' WHERE id=att;
+  UPDATE public.gamdir_assessment_attempts SET review_status='not_required' WHERE id=att;
   PERFORM pg_temp.expect_payout_error(w, 10, 'payout_qualification_required');
   UPDATE public.gamdir_assessment_attempts SET review_status='approved' WHERE id=att;
   UPDATE public.gamdir_accounts SET status='banned' WHERE id=w;

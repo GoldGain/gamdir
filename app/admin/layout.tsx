@@ -12,9 +12,8 @@ export const metadata: Metadata = {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const { userId, email } = await requireAdmin();
   const db = adminDb();
-  const [documents, assessments, assignments] = await Promise.all([
+  const [documents, assignments] = await Promise.all([
     db.from("gamdir_verifications").select("id", { count: "exact", head: true }).eq("status", "pending"),
-    db.from("gamdir_assessment_attempts").select("id", { count: "exact", head: true }).in("review_status", ["pending_review", "pending_admin_review"]),
     db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).in("status", ["assigned", "in_progress", "submitted"]),
   ]);
   // `userId` is intentionally resolved here so every admin route re-validates the
@@ -25,7 +24,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       email={email}
       badges={{
         documents: documents.count ?? 0,
-        assessments: assessments.count ?? 0,
         assignments: assignments.count ?? 0,
       }}
     >
