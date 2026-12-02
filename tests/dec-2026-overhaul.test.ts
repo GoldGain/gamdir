@@ -7,7 +7,7 @@ import {
   rejectionReason,
 } from "@/lib/qualification-steps";
 import { LOGIN_EMAIL_LIMIT, LOGIN_IP_LIMIT, loginRateSubjects } from "@/lib/login-policy";
-import { renderAccountBannedEmail, renderEmailForKind, renderReminderEmail, renderTaskAssignedEmail } from "@/lib/email";
+import { renderAccountBannedEmail, renderEmailForKind, renderFraudCertificateBanEmail, renderReminderEmail, renderTaskAssignedEmail } from "@/lib/email";
 import {
   assignmentEligibility,
   assignmentStatusLabel,
@@ -106,9 +106,52 @@ test("transactional email copy matches the required wording and sender", () => {
   assert.match(renderReminderEmail({ workerName: null }).text, /Action Required: You have pending tasks on Gamdir\./);
   assert.equal(renderAccountBannedEmail().subject, "Account Suspended");
   assert.match(renderAccountBannedEmail().text, /^Account Suspended\. Your Gamdir account has been suspended due to a violation of our platform terms\./);
+  const fraudWarning = renderFraudCertificateBanEmail({ holderName: "DAVID MAMBO MUTHUI", certificateId: "CERT-US-V510-5822-KE" });
+  assert.equal(fraudWarning.subject, "URGENT: Account Suspended - Fraudulent Certificate Detected");
+  assert.equal(fraudWarning.text, `Dear DAVID MAMBO MUTHUI,
+
+We are writing to inform you that your Gamdir account has been permanently suspended.
+
+During our verification process, we checked your submitted Certificate ID (CERT-US-V510-5822-KE) against the official registry. It returned as INVALID.
+
+Gamdir has a zero-tolerance policy for fraud. Submitting forged or fake credentials is a serious violation of our terms. You are permanently banned from the Gamdir platform.
+
+Gamdir is an independent, elite AI network that only employs qualified, verified professionals. If you wish to work with us in the future, you must obtain a legitimate, publicly verifiable certificate from a recognized institution. We accept credentials from providers such as:
+
+AI Annotation Specific: Certalyx, DeeLab Academy, Annotation Academy, Softechub Academy, Trainingcred.
+
+Cloud & Tech Giants: AWS Training, Microsoft Learn, Google Cloud Skills, IBM Skills, NVIDIA, Oracle.
+
+General Tech & Data: Coursera, DataCamp, SAS, CompTIA, edX, Udacity.
+
+Universities & Professional: Stanford Online, MIT, Harvard, PMI.
+
+We hope you choose to pursue legitimate qualifications and apply again in the future.
+
+Sincerely,
+The Gamdir Operations Team`);
   assert.equal(renderEmailForKind("task_assigned", { workerName: "Ada", taskTitle: "OCR QA" }).subject, "New Task Assigned");
   assert.match(renderTaskAssignedEmail({ workerName: "<script>", taskTitle: "<img src=x>" }).html, /&lt;script&gt;/);
+  assert.match(renderFraudCertificateBanEmail({ holderName: "<script>", certificateId: "<id>" }).html, /&lt;script&gt;/);
   assert.match(source("lib/email.ts"), /const FROM = "Gamdir <noreply@gamdir\.com>"/);
+});
+
+test("fraud ban action sends only for a pending invalid certificate and sends before the audited ban", () => {
+  const actions = source("app/admin/actions.ts");
+  const actionStart = actions.indexOf("export async function banAndNotifyInvalidCertificate");
+  const actionEnd = actions.indexOf("export async function sendReminder", actionStart);
+  const action = actions.slice(actionStart, actionEnd);
+  const sendAt = action.indexOf("await sendGamdirEmail(");
+  const banAt = action.indexOf("await db.rpc(");
+  assert.ok(actionStart >= 0 && actionEnd > actionStart);
+  assert.ok(sendAt >= 0 && banAt > sendAt, "the warning is sent before the account status RPC");
+  assert.match(action, /verification\.status !== "pending"/);
+  assert.match(action, /verification\.certificate_verification_status !== "invalid"/);
+  assert.match(action, /accountResult\.data\.status !== "active"/);
+  assert.match(action, /p_status: "banned"/);
+  assert.match(action, /p_note: "Fake Certificate ID submitted\."/);
+  const queue = source("app/admin/verification/page.tsx");
+  assert.match(queue, /item\.certificate_verification_status === "invalid" && item\.certificate_id/);
 });
 
 test("task assignment helpers mirror the server rules", () => {

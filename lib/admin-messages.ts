@@ -29,6 +29,11 @@ export const adminErrorCopy: Record<string, string> = {
   reminder: "The reminder could not be sent. Refresh and try again.",
   reminder_wait: "A reminder was already sent to this worker in the last 10 minutes. Try again shortly.",
   reminder_inactive: "Banned accounts cannot receive reminders.",
+  ban_stale: "The applicant or account details could not be verified. No email was sent and no ban was applied.",
+  ban_not_invalid: "This action is available only for a pending verification with a current invalid registry result. No email was sent and no ban was applied.",
+  ban_email_skipped: "Resend is not configured, so no warning was sent and the account was not banned.",
+  ban_email_failed: "Resend did not accept the warning, so the account was not banned.",
+  ban_after_email: "Resend accepted the warning, but the account ban could not be recorded. Check the account and email audit before retrying.",
   invalid: "The submitted operation was incomplete or invalid.",
 };
 
@@ -45,6 +50,7 @@ export const adminUpdatedCopy: Record<string, string> = {
   hidden: "Task is now hidden from the marketplace.",
   assigned: "Task assigned to the selected worker.",
   reminder: "Reminder email processed.",
+  ban_notified: "Resend accepted the warning; the account is banned, active sessions are revoked, and the ban is in the audit log.",
 };
 
 export function mailSuffixCopy(mail: string | undefined) {

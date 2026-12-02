@@ -5,7 +5,7 @@ import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
 import { decryptPayoutDetails } from "@/lib/payout-crypto";
 import { dueDateToIso } from "@/lib/task-assignment";
-import { renderAccountBannedEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
+import { renderAccountBannedEmail, renderFraudCertificateBanEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
 
 const DOCS = "/admin/verification";
 const USERS = "/admin/users";
@@ -109,6 +109,57 @@ export async function setAccountStatus(formData: FormData) {
     }
   }
   redirect(`${USERS}?updated=${nextStatus === "banned" ? "banned" : "unbanned"}${mail}#users`);
+}
+
+export async function banAndNotifyInvalidCertificate(formData: FormData) {
+  const reviewerId = await adminIdentity();
+  const verificationId = clean(formData, "verification_id", 80);
+  if (!verificationId) redirect(`${DOCS}?error=invalid#documents`);
+
+  const db = adminDb();
+  const { data: verification, error: verificationError } = await db.from("gamdir_verifications")
+    .select("id,user_id,certificate_id,holder_name,certificate_verification_status,status")
+    .eq("id", verificationId)
+    .maybeSingle();
+  if (verificationError || !verification) redirect(`${DOCS}?error=ban_stale#documents`);
+  if (verification.status !== "pending" || verification.certificate_verification_status !== "invalid" || !verification.certificate_id || !verification.holder_name) {
+    redirect(`${DOCS}?error=ban_not_invalid#documents`);
+  }
+
+  const [accountResult, profileResult, priorNoticeResult] = await Promise.all([
+    db.from("gamdir_accounts").select("email,status").eq("id", verification.user_id).maybeSingle(),
+    db.from("gamdir_profiles").select("role").eq("id", verification.user_id).maybeSingle(),
+    db.from("gamdir_email_events").select("id").eq("user_id", verification.user_id).eq("related_id", verification.id).eq("kind", "account_banned").eq("status", "sent").limit(1).maybeSingle(),
+  ]);
+  if (accountResult.error || profileResult.error || priorNoticeResult.error || !accountResult.data?.email) redirect(`${DOCS}?error=ban_stale#documents`);
+  if (verification.user_id === reviewerId || profileResult.data?.role === "admin") redirect(`${DOCS}?error=protected#documents`);
+  if (accountResult.data.status !== "active") redirect(`${DOCS}?error=account_status#documents`);
+
+  let delivery: GamdirEmailDelivery = "sent";
+  if (!priorNoticeResult.data) {
+    delivery = await sendGamdirEmail({
+      to: accountResult.data.email,
+      userId: verification.user_id,
+      kind: "account_banned",
+      relatedId: verification.id,
+      rendered: renderFraudCertificateBanEmail({ holderName: verification.holder_name, certificateId: verification.certificate_id }),
+    });
+  }
+  if (delivery !== "sent") redirect(`${DOCS}?error=${delivery === "skipped" ? "ban_email_skipped" : "ban_email_failed"}#documents`);
+
+  const { error: banError } = await db.rpc("admin_set_gamdir_account_status", {
+    p_admin_id: reviewerId,
+    p_target_user_id: verification.user_id,
+    p_status: "banned",
+    p_note: "Fake Certificate ID submitted.",
+  });
+  if (banError) {
+    if (banError.message.includes("admin_account_protected") || banError.message.includes("admin_cannot_change_own_status")) redirect(`${DOCS}?error=protected#documents`);
+    if (banError.message.includes("account_status_unchanged")) redirect(`${DOCS}?error=stale#documents`);
+    if (banError.message.includes("admin_required")) redirect("/dashboard");
+    redirect(`${DOCS}?error=ban_after_email#documents`);
+  }
+  redirect(`${DOCS}?updated=ban_notified#documents`);
 }
 
 export async function sendReminder(formData: FormData) {

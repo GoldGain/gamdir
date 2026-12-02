@@ -5,6 +5,7 @@ import { adminErrorCopy, adminUpdatedCopy } from "@/lib/admin-messages";
 import AdminNotice from "../notice";
 import { Badge, Card, Empty, ErrorBanner, PageHeader, Pager, TableHead, TableShell, formatDateTime } from "@/components/admin/ui";
 import { DocumentReviewDialog } from "@/components/admin/document-review-dialog";
+import { BanAndNotifyButton } from "@/components/admin/user-actions";
 import { PAGE_SIZE, emailsFor, pageIndex, waitingFor } from "../data";
 
 export const metadata: Metadata = { title: "Verification queue", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
@@ -121,13 +122,23 @@ export default async function VerificationQueuePage({ searchParams }: { searchPa
                     </td>
                     <td className="px-4 py-4"><Badge tone={registryTone(item.certificate_verification_status)}>{(item.certificate_verification_status || "not checked").replaceAll("_", " ")}</Badge></td>
                     <td className="px-4 py-4">
-                      <DocumentReviewDialog
-                        verificationId={item.id}
-                        applicant={item.holder_name || emails.get(item.user_id) || "Applicant"}
-                        certificateId={item.certificate_id}
-                        hasCertificate={Boolean(item.certificate_file_path)}
-                        hasResume={Boolean(item.resume_file_path)}
-                      />
+                      <div className="flex flex-wrap gap-2">
+                        <DocumentReviewDialog
+                          verificationId={item.id}
+                          applicant={item.holder_name || emails.get(item.user_id) || "Applicant"}
+                          certificateId={item.certificate_id}
+                          hasCertificate={Boolean(item.certificate_file_path)}
+                          hasResume={Boolean(item.resume_file_path)}
+                        />
+                        {item.certificate_verification_status === "invalid" && item.certificate_id && (
+                          <BanAndNotifyButton
+                            verificationId={item.id}
+                            applicant={item.holder_name || "Applicant"}
+                            email={emails.get(item.user_id) ?? ""}
+                            certificateId={item.certificate_id}
+                          />
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

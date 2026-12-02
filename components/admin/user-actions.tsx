@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { sendReminder, setAccountStatus } from "@/app/admin/actions";
+import { banAndNotifyInvalidCertificate, sendReminder, setAccountStatus } from "@/app/admin/actions";
 import { Modal, SubmitButton } from "@/components/admin/dialog";
 import { dangerButton, fieldClass, primaryButton, quietButton } from "@/components/admin/ui";
 
@@ -56,5 +56,31 @@ export function ReminderButton({ userId }: { userId: string }) {
       <input type="hidden" name="user_id" value={userId} />
       <SubmitButton className={quietButton} pendingLabel="Sending…">Send reminder</SubmitButton>
     </form>
+  );
+}
+
+export function BanAndNotifyButton({ verificationId, applicant, email, certificateId }: {
+  verificationId: string;
+  applicant: string;
+  email: string;
+  certificateId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={dangerButton} aria-haspopup="dialog">Ban &amp; Notify</button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Ban and notify applicant" description={`${applicant} · ${email}`}>
+        <form action={banAndNotifyInvalidCertificate} className="space-y-4">
+          <input type="hidden" name="verification_id" value={verificationId} />
+          <div className="rounded-xl border border-rose-300/20 bg-rose-400/[.06] px-4 py-3 text-xs leading-5 text-rose-100">
+            This will send the fraudulent-certificate warning to the account email for Certificate {certificateId}. The account is banned and active sessions are revoked only after Resend accepts the email. The action is recorded in the admin audit log.
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+            <SubmitButton className={dangerButton} pendingLabel="Sending, then banning…">Ban &amp; Notify</SubmitButton>
+          </div>
+        </form>
+      </Modal>
+    </>
   );
 }

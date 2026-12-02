@@ -69,6 +69,34 @@ export function renderAccountBannedEmail(): RenderedEmail {
   return { subject, html, text };
 }
 
+export function renderFraudCertificateBanEmail(input: { holderName: string; certificateId: string }): RenderedEmail {
+  const subject = "URGENT: Account Suspended - Fraudulent Certificate Detected";
+  const text = `Dear ${input.holderName},
+
+We are writing to inform you that your Gamdir account has been permanently suspended.
+
+During our verification process, we checked your submitted Certificate ID (${input.certificateId}) against the official registry. It returned as INVALID.
+
+Gamdir has a zero-tolerance policy for fraud. Submitting forged or fake credentials is a serious violation of our terms. You are permanently banned from the Gamdir platform.
+
+Gamdir is an independent, elite AI network that only employs qualified, verified professionals. If you wish to work with us in the future, you must obtain a legitimate, publicly verifiable certificate from a recognized institution. We accept credentials from providers such as:
+
+AI Annotation Specific: Certalyx, DeeLab Academy, Annotation Academy, Softechub Academy, Trainingcred.
+
+Cloud & Tech Giants: AWS Training, Microsoft Learn, Google Cloud Skills, IBM Skills, NVIDIA, Oracle.
+
+General Tech & Data: Coursera, DataCamp, SAS, CompTIA, edX, Udacity.
+
+Universities & Professional: Stanford Online, MIT, Harvard, PMI.
+
+We hope you choose to pursue legitimate qualifications and apply again in the future.
+
+Sincerely,
+The Gamdir Operations Team`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#081320;color:#e8eef7;font-family:Arial,Helvetica,sans-serif"><main style="max-width:640px;margin:0 auto;padding:32px 20px"><pre style="margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.7 Arial,Helvetica,sans-serif;color:#e8eef7">${escapeHtml(text)}</pre></main></body></html>`;
+  return { subject, html, text };
+}
+
 export function renderEmailForKind(kind: GamdirEmailKind, input: { workerName?: string | null; taskTitle?: string; dueDate?: string | null }): RenderedEmail {
   if (kind === "task_assigned") return renderTaskAssignedEmail({ workerName: input.workerName ?? null, taskTitle: input.taskTitle ?? "Assigned task", dueDate: input.dueDate ?? null });
   if (kind === "task_reminder") return renderReminderEmail({ workerName: input.workerName ?? null });
