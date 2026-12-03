@@ -12,7 +12,7 @@ export function GamdirMark({ compact = false }: { compact?: boolean }) {
 
 export function AuthShell({ mode, children, showAccountSwitch = true }: { mode: "login" | "signup"; children: ReactNode; showAccountSwitch?: boolean }) {
   const login = mode === "login";
-  return <main className="min-h-screen bg-[#070d16] text-white">
+  return <main id="main-content" className="min-h-screen bg-[#070d16] text-white">
     <div className="mx-auto grid min-h-screen max-w-[1600px] lg:grid-cols-[minmax(0,1fr)_minmax(430px,520px)]">
       <section className="relative flex min-h-screen flex-col overflow-hidden border-r border-white/[.07] bg-[#080e17]">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_8%,rgba(79,140,255,.14),transparent_27%),radial-gradient(circle_at_80%_88%,rgba(38,214,194,.08),transparent_30%)]" />

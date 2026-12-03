@@ -64,7 +64,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     return `/dashboard${params.size ? `?${params.toString()}` : ""}#marketplace`;
   };
   const card = (task: WorkerTaskRow) => <TaskCard key={task.id} {...taskCardView(task, catMap.get(task.category_id ?? "") ?? "General", qualification.qualified)} />;
-  return <main className="min-h-screen bg-[#09111c] text-white">
+  return <main id="main-content" className="min-h-screen bg-[#09111c] text-white">
     <WorkerNavigation active="dashboard" email={profile.email} isAdmin={profile.role === "admin"} />
     <VerificationModalProvider allowSubmission={allowDocumentSubmission}>
     <div className="mx-auto max-w-[1440px] px-5 pb-16 pt-8 sm:px-8 sm:pt-11 lg:px-10">

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { PublicNavigation } from "@/components/public-navigation";
 import { ToolsShowcase } from "@/components/tools-showcase";
 
 export const dynamic = "force-dynamic";
@@ -20,23 +21,9 @@ const GUIDES = [
 export default function Home() {
   return (
     <main className="min-h-screen overflow-hidden bg-[#080e17] text-white">
-      <header className="relative z-30 border-b border-white/[.07] bg-[#080e17]/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="Gamdir home">
-            <span className="grid h-8 w-8 place-items-center rounded-lg border border-[#4f8cff]/35 bg-[#4f8cff]/10 text-[#83b2ff]" aria-hidden="true"><svg viewBox="0 0 20 20" className="h-4 w-4" fill="none"><path d="M7 3H4v14h3M13 3h3v14h-3M7 10h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></span>
-            <span className="text-[15px] font-semibold tracking-[-.04em]">gamdir</span>
-          </Link>
-          <nav className="hidden items-center gap-6 text-[11px] text-slate-400 lg:flex" aria-label="Main navigation">
-            <Link href="/how-it-works" className="transition hover:text-white">How it works</Link>
-            <Link href="/qualification" className="transition hover:text-white">Qualification</Link>
-            <Link href="/annotation-quality" className="transition hover:text-white">Annotation quality</Link>
-            <Link href="/trust" className="transition hover:text-white">Trust</Link>
-          </nav>
-          <div className="flex items-center gap-2.5"><Link href="/login" className="rounded-full border border-[#7eb6ff]/35 px-3.5 py-2.5 text-xs font-medium text-[#c8dcff] transition hover:border-[#7eb6ff] hover:bg-[#4f8cff]/10">Sign in</Link><Link href="/signup" className="rounded-full border border-white/15 bg-white/[.04] px-4 py-2.5 text-xs font-medium text-white transition hover:border-[#4f8cff]/60 hover:bg-[#4f8cff]/10">Create account <span className="ml-1 text-[#7eb6ff]">↗</span></Link></div>
-        </div>
-      </header>
+      <PublicNavigation />
 
-      <section className="relative isolate min-h-[640px] overflow-hidden border-b border-white/[.07] sm:min-h-[700px]">
+      <section id="main-content" className="relative isolate min-h-[640px] overflow-hidden border-b border-white/[.07] sm:min-h-[700px]">
         <Image src="/images/gamdir-team-hero.webp" alt="A diverse group of professionals reviewing a laptop together in a modern office" fill priority sizes="100vw" className="-z-20 object-cover object-[58%_center] opacity-65" />
         <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#080e17_0%,rgba(8,14,23,.98)_22%,rgba(8,14,23,.78)_48%,rgba(8,14,23,.25)_100%)]" />
         <div className="absolute inset-0 -z-10 bg-[linear-gradient(0deg,#080e17_0%,transparent_45%,rgba(8,14,23,.3)_100%)]" />

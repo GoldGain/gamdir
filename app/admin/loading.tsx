@@ -1,0 +1,3 @@
+export default function AdminLoading() {
+  return <main className="min-h-screen bg-[#081320] px-5 py-8 text-white sm:px-8"><div className="mx-auto max-w-[1360px] animate-pulse space-y-7"><div className="h-4 w-48 rounded bg-white/10" /><div className="h-10 w-80 rounded bg-white/10" /><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[1,2,3,4,5,6].map((item) => <div key={item} className="h-32 rounded-2xl border border-white/[.07] bg-[#0f1d2e]" />)}</div><div className="grid gap-5 lg:grid-cols-2"><div className="h-72 rounded-2xl border border-white/[.07] bg-[#0f1d2e]" /><div className="h-72 rounded-2xl border border-white/[.07] bg-[#0f1d2e]" /></div></div></main>;
+}

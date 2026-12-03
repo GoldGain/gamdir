@@ -1,0 +1,3 @@
+export default function DashboardLoading() {
+  return <main className="min-h-screen bg-[#09111c] px-5 py-8 text-white sm:px-8"><div className="mx-auto max-w-[1240px] animate-pulse space-y-6"><div className="h-4 w-40 rounded bg-white/10" /><div className="h-10 w-72 rounded bg-white/10" /><div className="h-5 w-full max-w-xl rounded bg-white/[.06]" /><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[1,2,3,4].map((item) => <div key={item} className="h-32 rounded-xl border border-white/[.08] bg-[#101c2a]" />)}</div><div className="h-64 rounded-xl border border-white/[.08] bg-[#101c2a]" /></div></main>;
+}

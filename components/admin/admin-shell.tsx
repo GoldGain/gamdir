@@ -116,7 +116,7 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
 
   return (
     <div className="min-h-screen bg-[#081320] text-white">
-      <a href="#admin-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#2ee6c8] focus:px-4 focus:py-2 focus:text-[#06211d]">Skip to content</a>
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#2ee6c8] focus:px-4 focus:py-2 focus:text-[#06211d]">Skip to content</a>
 
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[264px] flex-col border-r border-white/[.07] bg-[#0a1725] lg:flex">
         <div className="flex h-16 items-center px-5"><Brand /></div>
@@ -165,7 +165,7 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
             </span>
           </div>
         </header>
-        <main id="admin-main" className="mx-auto max-w-[1360px] px-5 pb-20 pt-7 sm:px-7 lg:px-9 lg:pt-9">{children}</main>
+        <main id="main-content" className="mx-auto max-w-[1360px] px-5 pb-20 pt-7 sm:px-7 lg:px-9 lg:pt-9">{children}</main>
       </div>
     </div>
   );

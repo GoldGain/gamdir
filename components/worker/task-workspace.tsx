@@ -115,7 +115,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
   const rate = task.isSample ? 0 : task.payRateUsd;
 
   return (
-    <div className="min-h-screen bg-[#08111c] text-white">
+    <div id="main-content" className="min-h-screen bg-[#08111c] text-white">
       <header className="sticky top-0 z-30 border-b border-white/[.08] bg-[#0a1521]/95 backdrop-blur">
         <div className="mx-auto flex max-w-[1500px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <Link href="/dashboard/tasks" className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-2 text-[11px] text-slate-300 transition hover:border-white/30 hover:text-white">

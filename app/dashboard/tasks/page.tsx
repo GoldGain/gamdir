@@ -47,7 +47,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
   const counts: Record<View, number> = { all: tickets.length, active: active.length, review: review.length, approved: approved.length };
 
   return (
-    <main className="min-h-screen bg-[#09111c] text-white">
+    <main id="main-content" className="min-h-screen bg-[#09111c] text-white">
       <WorkerNavigation active="tasks" email={profile.email} isAdmin={profile.role === "admin"} />
       <div className="mx-auto max-w-[1240px] px-5 pb-20 pt-8 sm:px-8 sm:pt-10 lg:px-10">
         <header className="flex flex-wrap items-end justify-between gap-5">
