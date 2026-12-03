@@ -12,6 +12,7 @@ const USERS = "/admin/users";
 const TASKS = "/admin/tasks";
 const PAYOUTS = "/admin/payouts";
 const REVIEW = "/admin/review";
+const ASSESSMENTS = "/admin/assessments";
 
 async function adminIdentity() {
   const userId = await currentUserId();
@@ -19,6 +20,29 @@ async function adminIdentity() {
   const { data: profile, error } = await adminDb().from("gamdir_profiles").select("role").eq("id", userId).maybeSingle();
   if (error || profile?.role !== "admin") redirect("/dashboard");
   return userId;
+}
+
+export async function setAssessmentOverride(formData: FormData) {
+  const adminId = await adminIdentity();
+  const email = clean(formData, "email", 254).toLowerCase();
+  const note = clean(formData, "note", 600);
+  const enabled = clean(formData, "enabled", 1) === "1";
+  if (!email || !email.includes("@") || note.length < 12) redirect(`${ASSESSMENTS}?error=override_note`);
+
+  const { error } = await adminDb().rpc("admin_set_gamdir_assessment_override", {
+    p_admin_id: adminId,
+    p_email: email,
+    p_enabled: enabled,
+    p_note: note,
+  });
+  if (error) {
+    if (error.message.includes("worker_not_found")) redirect(`${ASSESSMENTS}?error=override_worker`);
+    if (error.message.includes("worker_must_be_contributor")) redirect(`${ASSESSMENTS}?error=override_role`);
+    if (error.message.includes("override_note_required")) redirect(`${ASSESSMENTS}?error=override_note`);
+    if (error.message.includes("admin_required")) redirect("/dashboard");
+    redirect(`${ASSESSMENTS}?error=override_failed`);
+  }
+  redirect(`${ASSESSMENTS}?updated=${enabled ? "override_enabled" : "override_disabled"}`);
 }
 
 function clean(formData: FormData, key: string, max = 600) {

@@ -59,6 +59,8 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
           <Link href="/dashboard#marketplace" className="inline-flex items-center gap-2 rounded-lg border border-white/12 px-4 py-2.5 text-xs font-medium text-slate-200 transition hover:border-[#2ee6c8]/40 hover:text-white">Browse marketplace <span aria-hidden="true">↗</span></Link>
         </header>
 
+        {qualification.manualOverride && <p role="status" className="mt-6 rounded-xl border border-amber-300/25 bg-amber-300/[.06] px-4 py-3 text-xs leading-5 text-amber-50"><span className="font-semibold text-amber-100">Seeded demo workspace:</span> this queue contains demonstration assignments and does not represent live earnings or a completed assessment.</p>}
+
         {params.submitted && (
           <p role="status" className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-[#2ee6c8]/25 bg-[#2ee6c8]/[.07] px-4 py-3 text-sm text-[#b9f7ec]">
             <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full bg-[#2ee6c8] text-[11px] font-bold text-[#06211d]">✓</span>

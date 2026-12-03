@@ -1004,3 +1004,59 @@ END;
 $function$;
 REVOKE ALL ON FUNCTION public.list_gamdir_admin_task_library_v2(uuid, text, uuid, integer, integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.list_gamdir_admin_task_library_v2(uuid, text, uuid, integer, integer) TO service_role;
+
+-- ---------------------------------------------------------------------------
+-- 8. Audited admin assessment override for demo and exceptional operations
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.gamdir_qualification_overrides (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES public.gamdir_accounts(id) ON DELETE CASCADE,
+  set_by uuid NOT NULL REFERENCES public.gamdir_accounts(id) ON DELETE RESTRICT,
+  action text NOT NULL CHECK (action IN ('enabled', 'disabled')),
+  note text NOT NULL CHECK (length(trim(note)) >= 12 AND length(note) <= 600),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS gamdir_qualification_overrides_user_idx ON public.gamdir_qualification_overrides (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS gamdir_qualification_overrides_active_idx ON public.gamdir_qualification_overrides (user_id) WHERE action = 'enabled';
+ALTER TABLE public.gamdir_qualification_overrides ENABLE ROW LEVEL SECURITY;
+
+CREATE OR REPLACE FUNCTION public.admin_set_gamdir_assessment_override(p_admin_id uuid, p_email text, p_enabled boolean, p_note text)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+DECLARE v_user_id uuid; v_note text := trim(coalesce(p_note, ''));
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.gamdir_profiles WHERE id = p_admin_id AND role = 'admin') THEN RAISE EXCEPTION 'admin_required' USING ERRCODE = '42501'; END IF;
+  IF length(v_note) < 12 OR length(v_note) > 600 THEN RAISE EXCEPTION 'override_note_required' USING ERRCODE = '22023'; END IF;
+  SELECT id INTO v_user_id FROM public.gamdir_accounts WHERE lower(email) = lower(trim(coalesce(p_email, ''))) AND status = 'active' LIMIT 1;
+  IF v_user_id IS NULL THEN RAISE EXCEPTION 'worker_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.gamdir_profiles WHERE id = v_user_id AND role = 'worker') THEN RAISE EXCEPTION 'worker_must_be_contributor' USING ERRCODE = '42501'; END IF;
+  INSERT INTO public.gamdir_qualification_overrides (user_id, set_by, action, note) VALUES (v_user_id, p_admin_id, CASE WHEN p_enabled THEN 'enabled' ELSE 'disabled' END, v_note);
+  RETURN v_user_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.gamdir_qualification_is_complete(p_user_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $function$
+  SELECT EXISTS (
+    SELECT 1 FROM public.gamdir_qualification_overrides o
+    JOIN public.gamdir_accounts account ON account.id = o.user_id AND account.status = 'active'
+    JOIN public.gamdir_profiles profile ON profile.id = o.user_id AND profile.role = 'worker'
+    WHERE o.user_id = p_user_id AND o.action = 'enabled'
+      AND o.id = (SELECT latest.id FROM public.gamdir_qualification_overrides latest WHERE latest.user_id = p_user_id ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
+  ) OR EXISTS (
+    SELECT 1 FROM public.gamdir_verifications v
+    JOIN public.gamdir_assessment_challenges c ON c.verification_id = v.id AND c.user_id = v.user_id AND c.assessment_version = '2026-11-v3'
+    JOIN public.gamdir_assessment_attempts a ON a.challenge_id = c.id AND a.user_id = v.user_id
+    WHERE v.id = (SELECT id FROM public.gamdir_verifications WHERE user_id = p_user_id ORDER BY submitted_at DESC, id DESC LIMIT 1)
+      AND v.status = 'approved' AND v.reviewed_by IS NOT NULL AND v.reviewed_at IS NOT NULL AND c.created_at >= v.reviewed_at
+      AND v.certificate_file_path IS NOT NULL AND v.resume_file_path IS NOT NULL
+      AND EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id = 'gamdir-qualification-documents' AND name = v.certificate_file_path)
+      AND EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id = 'gamdir-qualification-documents' AND name = v.resume_file_path)
+      AND a.assessment_version = '2026-11-v3' AND a.passed IS TRUE AND a.score >= 8 AND a.review_status = 'approved' AND a.reviewed_at IS NOT NULL
+      AND a.id = (SELECT id FROM public.gamdir_assessment_attempts WHERE user_id = p_user_id ORDER BY submitted_at DESC, id DESC LIMIT 1)
+      AND a.submitted_at >= v.reviewed_at
+  );
+$function$;
+REVOKE ALL ON FUNCTION public.admin_set_gamdir_assessment_override(uuid, text, boolean, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_set_gamdir_assessment_override(uuid, text, boolean, text) TO service_role;
+REVOKE ALL ON FUNCTION public.gamdir_qualification_is_complete(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.gamdir_qualification_is_complete(uuid) TO service_role;
