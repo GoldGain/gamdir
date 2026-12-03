@@ -1060,3 +1060,147 @@ REVOKE ALL ON FUNCTION public.admin_set_gamdir_assessment_override(uuid, text, b
 GRANT EXECUTE ON FUNCTION public.admin_set_gamdir_assessment_override(uuid, text, boolean, text) TO service_role;
 REVOKE ALL ON FUNCTION public.gamdir_qualification_is_complete(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.gamdir_qualification_is_complete(uuid) TO service_role;
+
+
+-- ---------------------------------------------------------------------------
+-- 9. Admin wallet controls, Wednesday withdrawals, and qualified referrals
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.gamdir_referral_codes (
+  user_id uuid PRIMARY KEY REFERENCES public.gamdir_accounts(id) ON DELETE CASCADE,
+  code text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE IF NOT EXISTS public.gamdir_referrals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code text NOT NULL REFERENCES public.gamdir_referral_codes(code) ON DELETE RESTRICT,
+  referrer_user_id uuid NOT NULL REFERENCES public.gamdir_accounts(id) ON DELETE CASCADE,
+  referred_user_id uuid NOT NULL UNIQUE REFERENCES public.gamdir_accounts(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rewarded', 'rejected')),
+  reward_amount_usd numeric(12,2) NOT NULL DEFAULT 5.00 CHECK (reward_amount_usd = 5.00),
+  qualified_at timestamptz,
+  rewarded_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS gamdir_referrals_referrer_idx ON public.gamdir_referrals (referrer_user_id, created_at DESC);
+ALTER TABLE public.gamdir_referral_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.gamdir_referrals ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.gamdir_referral_codes, public.gamdir_referrals FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.gamdir_referral_codes, public.gamdir_referrals TO service_role;
+
+CREATE OR REPLACE FUNCTION public.admin_set_gamdir_wallet_balance(
+  p_admin_id uuid,
+  p_user_id uuid,
+  p_target_balance numeric,
+  p_note text
+)
+RETURNS numeric LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+DECLARE
+  v_role text;
+  v_current numeric;
+  v_reserved numeric;
+  v_delta numeric;
+  v_note text := trim(coalesce(p_note, ''));
+BEGIN
+  SELECT role INTO v_role FROM public.gamdir_profiles WHERE id = p_admin_id;
+  IF v_role IS DISTINCT FROM 'admin' THEN RAISE EXCEPTION 'admin_required' USING ERRCODE = '42501'; END IF;
+  IF p_user_id IS NULL OR p_target_balance IS NULL OR p_target_balance < 0 OR p_target_balance <> round(p_target_balance, 2) OR p_target_balance > 1000000 OR length(v_note) < 12 THEN
+    RAISE EXCEPTION 'wallet_adjustment_invalid' USING ERRCODE = '22023';
+  END IF;
+  SELECT coalesce(wallet_balance_usd, 0)::numeric INTO v_current FROM public.gamdir_profiles WHERE id = p_user_id AND role = 'worker' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'worker_not_found' USING ERRCODE = 'P0002'; END IF;
+  SELECT coalesce(sum(amount_usd), 0)::numeric INTO v_reserved FROM public.gamdir_payouts WHERE user_id = p_user_id AND status IN ('pending', 'approved');
+  IF p_target_balance < v_reserved THEN RAISE EXCEPTION 'wallet_below_reserved' USING ERRCODE = 'P0001'; END IF;
+  v_delta := round(p_target_balance - v_current, 2);
+  IF v_delta = 0 THEN RETURN p_target_balance; END IF;
+  UPDATE public.gamdir_profiles SET wallet_balance_usd = p_target_balance WHERE id = p_user_id;
+  INSERT INTO public.gamdir_wallet_ledger (user_id, amount_usd, kind, note, created_by)
+    VALUES (p_user_id, v_delta, 'adjustment', v_note, p_admin_id);
+  RETURN p_target_balance;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.admin_set_gamdir_wallet_balance(uuid, uuid, numeric, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_set_gamdir_wallet_balance(uuid, uuid, numeric, text) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.get_or_create_gamdir_referral_code(p_user_id uuid)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+DECLARE v_code text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.gamdir_accounts a JOIN public.gamdir_profiles p ON p.id = a.id WHERE a.id = p_user_id AND a.status = 'active' AND p.role = 'worker') THEN RAISE EXCEPTION 'referral_account_invalid' USING ERRCODE = '42501'; END IF;
+  SELECT code INTO v_code FROM public.gamdir_referral_codes WHERE user_id = p_user_id;
+  IF v_code IS NULL THEN
+    v_code := 'GDREF-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10));
+    INSERT INTO public.gamdir_referral_codes (user_id, code) VALUES (p_user_id, v_code) ON CONFLICT (user_id) DO NOTHING;
+    SELECT code INTO v_code FROM public.gamdir_referral_codes WHERE user_id = p_user_id;
+  END IF;
+  RETURN v_code;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.get_or_create_gamdir_referral_code(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_or_create_gamdir_referral_code(uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.record_gamdir_referral_signup(p_code text, p_referred_user_id uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+DECLARE v_referrer uuid;
+BEGIN
+  SELECT user_id INTO v_referrer FROM public.gamdir_referral_codes WHERE code = upper(trim(coalesce(p_code, '')));
+  IF v_referrer IS NULL OR v_referrer = p_referred_user_id THEN RETURN NULL; END IF;
+  IF EXISTS (SELECT 1 FROM public.gamdir_referrals WHERE referred_user_id = p_referred_user_id) THEN RETURN NULL; END IF;
+  INSERT INTO public.gamdir_referrals (code, referrer_user_id, referred_user_id) VALUES (upper(trim(p_code)), v_referrer, p_referred_user_id) ON CONFLICT (referred_user_id) DO NOTHING;
+  RETURN p_referred_user_id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.record_gamdir_referral_signup(text, uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.record_gamdir_referral_signup(text, uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.settle_gamdir_referral(p_referred_user_id uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+DECLARE v_referral public.gamdir_referrals%ROWTYPE; v_now timestamptz := clock_timestamp();
+BEGIN
+  IF NOT public.gamdir_qualification_is_complete(p_referred_user_id) THEN RETURN false; END IF;
+  SELECT * INTO v_referral FROM public.gamdir_referrals WHERE referred_user_id = p_referred_user_id AND status = 'pending' FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.gamdir_accounts a JOIN public.gamdir_profiles p ON p.id = a.id WHERE a.id = p_referred_user_id AND a.status = 'active' AND a.email_verified_at IS NOT NULL AND p.role = 'worker') THEN RETURN false; END IF;
+  UPDATE public.gamdir_referrals SET status = 'rewarded', qualified_at = v_now, rewarded_at = v_now WHERE id = v_referral.id;
+  UPDATE public.gamdir_profiles SET wallet_balance_usd = coalesce(wallet_balance_usd, 0) + v_referral.reward_amount_usd WHERE id = v_referral.referrer_user_id;
+  INSERT INTO public.gamdir_wallet_ledger (user_id, amount_usd, kind, note) VALUES (v_referral.referrer_user_id, v_referral.reward_amount_usd, 'adjustment', 'Qualified-worker referral reward.');
+  RETURN true;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.settle_gamdir_referral(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.settle_gamdir_referral(uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.get_gamdir_referral_dashboard(p_user_id uuid)
+RETURNS TABLE(code text, pending_count bigint, rewarded_count bigint, total_rewarded_usd numeric)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+  SELECT c.code,
+    (SELECT count(*) FROM public.gamdir_referrals r WHERE r.referrer_user_id = p_user_id AND r.status = 'pending'),
+    (SELECT count(*) FROM public.gamdir_referrals r WHERE r.referrer_user_id = p_user_id AND r.status = 'rewarded'),
+    (SELECT coalesce(sum(r.reward_amount_usd), 0)::numeric FROM public.gamdir_referrals r WHERE r.referrer_user_id = p_user_id AND r.status = 'rewarded')
+  FROM public.gamdir_referral_codes c WHERE c.user_id = p_user_id LIMIT 1;
+$function$;
+REVOKE ALL ON FUNCTION public.get_gamdir_referral_dashboard(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_gamdir_referral_dashboard(uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.create_gamdir_payout_request(p_user_id uuid, p_amount numeric)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+DECLARE v_account_status text; v_tier integer; v_balance numeric; v_reserved numeric; v_method public.gamdir_payout_methods%ROWTYPE; v_payout_id uuid; v_now timestamptz := clock_timestamp();
+BEGIN
+  IF p_user_id IS NULL OR p_amount IS NULL OR p_amount <= 0 OR p_amount <> round(p_amount, 2) THEN RAISE EXCEPTION 'payout_amount_invalid' USING ERRCODE = '22023'; END IF;
+  IF extract(isodow FROM timezone('Africa/Nairobi', v_now)) <> 3 THEN RAISE EXCEPTION 'payout_wednesday_only' USING ERRCODE = 'P0001'; END IF;
+  SELECT account.status INTO v_account_status FROM public.gamdir_accounts account WHERE account.id = p_user_id FOR UPDATE;
+  IF NOT FOUND OR v_account_status <> 'active' THEN RAISE EXCEPTION 'payout_account_inactive' USING ERRCODE = '42501'; END IF;
+  SELECT profile.tier_level, coalesce(profile.wallet_balance_usd, 0)::numeric INTO v_tier, v_balance FROM public.gamdir_profiles profile WHERE profile.id = p_user_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'payout_profile_missing' USING ERRCODE = 'P0002'; END IF;
+  IF coalesce(v_tier, 0) < 1 THEN RAISE EXCEPTION 'payout_qualification_required' USING ERRCODE = '42501'; END IF;
+  SELECT method.* INTO v_method FROM public.gamdir_payout_methods method WHERE method.user_id = p_user_id FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'payout_method_required' USING ERRCODE = 'P0001'; END IF;
+  IF jsonb_typeof(v_method.details) IS DISTINCT FROM 'object' OR v_method.details ->> 'alg' IS DISTINCT FROM 'A256GCM' OR v_method.details ->> 'v' IS DISTINCT FROM '1' OR coalesce(length(v_method.details ->> 'ciphertext'), 0) < 1 THEN RAISE EXCEPTION 'payout_method_envelope_invalid' USING ERRCODE = '22023'; END IF;
+  SELECT coalesce(sum(payout.amount_usd), 0)::numeric INTO v_reserved FROM public.gamdir_payouts payout WHERE payout.user_id = p_user_id AND payout.status IN ('pending', 'approved');
+  IF p_amount > v_balance - v_reserved THEN RAISE EXCEPTION 'payout_insufficient_available_balance' USING ERRCODE = 'P0001'; END IF;
+  INSERT INTO public.gamdir_payouts (user_id, amount_usd, status, payout_method_id, payout_method_type_snapshot, payout_method_details_snapshot, request_origin, created_at) VALUES (p_user_id, p_amount, 'pending', v_method.id, v_method.method_type, v_method.details, 'worker_request', v_now) RETURNING id INTO v_payout_id;
+  INSERT INTO public.gamdir_payout_events (payout_id, user_id, actor_user_id, event_type, status_from, status_to, amount_usd, note, created_at) VALUES (v_payout_id, p_user_id, p_user_id, 'requested', NULL, 'pending', p_amount, 'Contributor requested withdrawal against available wallet balance on the scheduled withdrawal day.', v_now);
+  RETURN v_payout_id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.create_gamdir_payout_request(uuid, numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_gamdir_payout_request(uuid, numeric) TO service_role;

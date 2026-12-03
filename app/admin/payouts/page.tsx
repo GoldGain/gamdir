@@ -46,15 +46,22 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const page = pageIndex(params.page);
   const db = adminDb();
-  const [payoutResult, pendingResult, approvedResult] = await Promise.all([
+  const [payoutResult, pendingResult, approvedResult, paidResult] = await Promise.all([
     db.from("gamdir_payouts").select("id,user_id,amount_usd,status,provider_reference,created_at,reviewer_note,reviewed_by,reviewed_at,payout_method_type_snapshot,payout_method_details_snapshot,request_origin", { count: "exact" }).in("status", ["pending", "approved"]).order("created_at", { ascending: true }).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1),
     db.from("gamdir_payouts").select("id", { count: "exact", head: true }).eq("status", "pending"),
     db.from("gamdir_payouts").select("id", { count: "exact", head: true }).eq("status", "approved"),
+    db.from("gamdir_payouts").select("id,user_id,amount_usd,status,provider_reference,created_at,paid_at,reviewer_note,payout_method_type_snapshot", { count: "exact" }).eq("status", "paid").order("paid_at", { ascending: false }).limit(25),
   ]);
   const payouts = (payoutResult.data ?? []) as Payout[];
   const ids = [...new Set(payouts.map((payout) => payout.user_id))];
   const accountsResult = ids.length ? await db.from("gamdir_accounts").select("id,email").in("id", ids).limit(1000) : { data: [], error: null };
   const emails = new Map((accountsResult.data ?? []).map((account) => [account.id, account.email]));
+  const paidRows = (paidResult.data ?? []) as Array<{ id: string; user_id: string; amount_usd: number | string; provider_reference: string | null; paid_at: string | null; reviewer_note: string | null; payout_method_type_snapshot: string | null }>;
+  const paidIds = [...new Set(paidRows.map((payout) => payout.user_id).filter((id) => !emails.has(id)))];
+  if (paidIds.length) {
+    const paidAccounts = await db.from("gamdir_accounts").select("id,email").in("id", paidIds).limit(1000);
+    for (const account of paidAccounts.data ?? []) emails.set(account.id, account.email);
+  }
   const views: PayoutView[] = payouts.map((payout) => {
     const base = { ...payout, email: emails.get(payout.user_id) ?? null };
     if (!payout.payout_method_details_snapshot) return { ...base, details: null, detailsUnavailable: Boolean(payout.payout_method_type_snapshot) || payout.request_origin === "worker_request" };
@@ -79,6 +86,11 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Pending</p><p className="mt-2 font-mono text-2xl text-white">{pendingResult.error ? "—" : pendingResult.count ?? 0}</p></Card>
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Approved, awaiting transfer</p><p className="mt-2 font-mono text-2xl text-white">{approvedResult.error ? "—" : approvedResult.count ?? 0}</p></Card>
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Active requests</p><p className="mt-2 font-mono text-2xl text-white">{payoutResult.error ? "—" : payoutResult.count ?? 0}</p></Card>
+      </section>
+
+      <section className="rounded-2xl border border-white/[.08] bg-[#0f1d2e]/70 p-5">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 pb-4"><div><p className="font-mono text-[10px] uppercase tracking-[.14em] text-[#26d6c2]">Settlement ledger</p><h2 className="mt-2 text-xl font-semibold">Recent paid withdrawals</h2></div><span className="text-[10px] text-slate-500">Latest 25 completed transfers</span></div>
+        {paidResult.error ? <p className="py-6 text-sm text-slate-500">Paid history could not be loaded.</p> : (paidResult.data ?? []).length === 0 ? <p className="py-6 text-sm text-slate-500">No paid withdrawals recorded yet.</p> : <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[780px] text-left text-xs"><thead className="text-[10px] uppercase tracking-[.12em] text-slate-500"><tr><th className="px-3 py-3 font-medium">Contributor</th><th className="px-3 py-3 font-medium">Amount</th><th className="px-3 py-3 font-medium">Method</th><th className="px-3 py-3 font-medium">Reference</th><th className="px-3 py-3 font-medium">Paid</th><th className="px-3 py-3 font-medium">Audit note</th></tr></thead><tbody className="divide-y divide-white/[.06]">{(paidResult.data ?? []).map((paid) => <tr key={paid.id} className="text-slate-300"><td className="px-3 py-4">{emails.get(paid.user_id) ?? paid.user_id}</td><td className="px-3 py-4 font-mono text-white">{formatUsd(paid.amount_usd)}</td><td className="px-3 py-4">{paid.payout_method_type_snapshot || "—"}</td><td className="max-w-44 break-all px-3 py-4">{paid.provider_reference || "—"}</td><td className="whitespace-nowrap px-3 py-4">{paid.paid_at ? formatDateTime(paid.paid_at) : "—"}</td><td className="max-w-64 px-3 py-4 text-slate-400">{paid.reviewer_note || "—"}</td></tr>)}</tbody></table></div>}
       </section>
 
       <section id="payouts" className="scroll-mt-24">

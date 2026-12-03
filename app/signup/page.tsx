@@ -6,8 +6,8 @@ import { PasswordField } from "@/components/password-field";
 
 export const metadata: Metadata = { title: "Create your account", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-export default async function SignupPage({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string }> }) {
-  const { error, sent } = await searchParams;
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ error?: string; sent?: string; ref?: string }> }) {
+  const { error, sent, ref } = await searchParams;
   return <AuthShell mode="signup" showAccountSwitch={!sent}><div className="max-w-lg">
     <p className="font-mono text-[10px] font-medium uppercase tracking-[.2em] text-[#26d6c2]">Official account registration</p>
     <h1 className="mt-4 text-4xl font-semibold tracking-[-.055em] sm:text-5xl">Start with a clear path.</h1>
@@ -19,6 +19,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
     {error === "profile" && <p role="alert" className="mt-7 rounded-xl border border-rose-300/20 bg-rose-300/10 px-4 py-3 text-xs leading-5 text-rose-100">Your account could not be initialized. Please contact the site owner before retrying.</p>}
     {error === "unavailable" && <p role="alert" className="mt-7 rounded-xl border border-rose-300/20 bg-rose-300/10 px-4 py-3 text-xs leading-5 text-rose-100">Registration is temporarily unavailable. Please try again later.</p>}
     {!sent && <form action={createAccount} className="mt-8 space-y-5 rounded-2xl border border-white/[.08] bg-white/[.025] p-5 shadow-2xl shadow-black/10 sm:p-7">
+      {ref && <input type="hidden" name="referral_code" value={ref.slice(0, 40)} />}
       <AuthField label="Email address" name="email" type="email" required autoComplete="email" maxLength={254} placeholder="you@example.com" />
       <PasswordField label="Create password" name="password" required autoComplete="new-password" minLength={12} maxLength={200} hint="Use at least 12 characters. A unique password is strongly recommended." />
       <PasswordField label="Confirm password" name="confirmPassword" required autoComplete="new-password" minLength={12} maxLength={200} hint="Re-enter your password so we can confirm it was typed correctly." />

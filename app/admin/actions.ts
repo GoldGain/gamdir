@@ -266,6 +266,28 @@ export async function updatePayoutStatus(formData: FormData) {
   redirect(`${PAYOUTS}?updated=payout#payouts`);
 }
 
+export async function setWalletBalance(formData: FormData) {
+  const adminId = await adminIdentity();
+  const userId = clean(formData, "user_id", 80);
+  const balanceText = clean(formData, "target_balance", 20);
+  const note = clean(formData, "wallet_note");
+  if (!userId || !/^\d{1,7}(?:\.\d{1,2})?$/.test(balanceText) || note.length < 12) redirect(`${USERS}?error=wallet_adjustment#users`);
+  const { error } = await adminDb().rpc("admin_set_gamdir_wallet_balance", {
+    p_admin_id: adminId,
+    p_user_id: userId,
+    p_target_balance: balanceText,
+    p_note: note,
+  });
+  if (error) {
+    const message = error.message ?? "";
+    if (message.includes("wallet_below_reserved")) redirect(`${USERS}?error=wallet_reserved#users`);
+    if (message.includes("worker_not_found")) redirect(`${USERS}?error=wallet_worker#users`);
+    if (message.includes("admin_required")) redirect("/dashboard");
+    redirect(`${USERS}?error=wallet_adjustment#users`);
+  }
+  redirect(`${USERS}?updated=wallet_balance#users`);
+}
+
 export async function createTask(formData: FormData) {
   const adminId = await adminIdentity();
   const title = clean(formData, "title", 160);

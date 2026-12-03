@@ -6,6 +6,7 @@ import { adminErrorCopy, adminUpdatedCopy, mailSuffixCopy } from "@/lib/admin-me
 import AdminNotice from "../notice";
 import { Badge, Card, Empty, ErrorBanner, PageHeader, Pager, TableHead, TableShell, fieldClass, formatDateTime } from "@/components/admin/ui";
 import { AccountStatusDialog, ReminderButton } from "@/components/admin/user-actions";
+import { setWalletBalance } from "../actions";
 import { PAGE_SIZE, pageIndex, searchTerm } from "../data";
 
 export const metadata: Metadata = { title: "User management", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
@@ -113,9 +114,17 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                         {isAdmin ? (
                           <span className="text-[11px] text-slate-500">Protected administrator</span>
                         ) : (
-                          <div className="flex flex-wrap gap-2">
-                            <AccountStatusDialog userId={user.user_id} email={user.email} displayName={user.display_name} status={user.status} banReason={user.ban_reason} />
-                            <ReminderButton userId={user.user_id} />
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap gap-2">
+                              <AccountStatusDialog userId={user.user_id} email={user.email} displayName={user.display_name} status={user.status} banReason={user.ban_reason} />
+                              <ReminderButton userId={user.user_id} />
+                            </div>
+                            <form action={setWalletBalance} className="flex max-w-sm flex-wrap items-end gap-2 rounded-lg border border-white/[.07] bg-white/[.02] p-2">
+                              <input type="hidden" name="user_id" value={user.user_id} />
+                              <label className="text-[10px] text-slate-500">Set balance<input name="target_balance" defaultValue={Number(user.wallet_balance_usd).toFixed(2)} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" maxLength={12} required className="mt-1 w-28 rounded-md border border-white/10 bg-[#081320] px-2 py-1.5 font-mono text-xs text-white outline-none focus:border-[#2ee6c8]/60" /></label>
+                              <label className="min-w-40 flex-1 text-[10px] text-slate-500">Audit reason<input name="wallet_note" minLength={12} maxLength={600} required placeholder="Reason for adjustment" className="mt-1 w-full rounded-md border border-white/10 bg-[#081320] px-2 py-1.5 text-xs text-white outline-none focus:border-[#2ee6c8]/60" /></label>
+                              <button className="rounded-md border border-[#2ee6c8]/30 px-2.5 py-1.5 text-[10px] font-medium text-[#a4ece3] hover:bg-[#2ee6c8]/10">Save balance</button>
+                            </form>
                           </div>
                         )}
                       </td>

@@ -44,6 +44,9 @@ export async function getWorkerQualification(userId: string, _tier: number): Pro
       if (!challenge.data || challenge.data.verification_id !== doc.id || challenge.data.assessment_version !== "2026-11-v3" ||
           !Number.isFinite(Date.parse(challenge.data.created_at)) || Date.parse(challenge.data.created_at) < Date.parse(doc.reviewed_at)) return { qualified: false, unavailable: false, manualOverride, document: latestDocument, attempt: latestAttempt };
     }
+    if (completion.data === true) {
+      try { await db.rpc("settle_gamdir_referral", { p_referred_user_id: userId }); } catch { /* Referral settlement must never block contributor access. */ }
+    }
     return {
       qualified: completion.data === true,
       unavailable: false,

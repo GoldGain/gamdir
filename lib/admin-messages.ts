@@ -11,8 +11,12 @@ export const adminErrorCopy: Record<string, string> = {
   transition: "That payout status transition is not allowed.",
   reference: "A reference for the completed transfer is required before marking a payout paid.",
   wallet: "The account does not have enough wallet balance for this payout to be recorded as paid.",
+  wallet_adjustment: "Enter a valid non-negative balance and an audit reason of at least 12 characters.",
+  wallet_reserved: "The balance cannot be set below amounts already reserved in pending or approved withdrawals.",
+  wallet_worker: "Only active contributor accounts can receive a wallet balance adjustment.",
   payout_note: "Add an audit note of at least 12 characters for this payout decision.",
   payout_save: "The payout decision could not be recorded. Refresh and check its status.",
+  payout_wednesday_only: "Contributor withdrawals can only be requested on Wednesdays.",
   account_note: "Add an account-status reason of at least 12 characters.",
   account_status: "The account status was not changed. Refresh and try again.",
   protected: "Administrator accounts and your own account cannot be banned here.",
@@ -59,6 +63,7 @@ export const adminUpdatedCopy: Record<string, string> = {
   hidden: "Task is now hidden from the marketplace.",
   assigned: "Task assigned to the selected worker.",
   reminder: "Reminder email processed.",
+  wallet_balance: "Wallet balance updated and recorded in the ledger.",
   ban_notified: "Resend accepted the warning; the account is banned, active sessions are revoked, and the ban is in the audit log.",
 };
 

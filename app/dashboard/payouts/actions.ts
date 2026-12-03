@@ -77,6 +77,7 @@ export async function requestPayout(formData: FormData) {
     if (message.includes("payout_qualification_required")) redirect("/dashboard/payouts?error=qualification");
     if (message.includes("payout_method_required")) redirect("/dashboard/payouts?error=method_required");
     if (message.includes("payout_insufficient_available_balance")) redirect("/dashboard/payouts?error=balance");
+    if (message.includes("payout_wednesday_only")) redirect("/dashboard/payouts?error=wednesday");
     if (message.includes("payout_account_inactive")) redirect("/login?error=credentials");
     redirect("/dashboard/payouts?error=request");
   }
