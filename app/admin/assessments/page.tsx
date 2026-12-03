@@ -47,7 +47,7 @@ export default async function AssessmentOutcomesPage({ searchParams }: { searchP
           <form action={setAssessmentOverride} className="grid w-full max-w-xl gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
             <label className="text-xs text-slate-300">Contributor email<input name="email" type="email" required maxLength={254} placeholder="worker@example.com" className="mt-2 w-full rounded-lg border border-white/10 bg-[#081320] px-3 py-2.5 text-sm text-white outline-none focus:border-amber-300/60" /></label>
             <input type="hidden" name="enabled" value="1" />
-            <label className="sm:col-span-2 text-xs text-slate-300">Audit reason<textarea name="note" required minLength={12} maxLength={600} rows={2} placeholder="Seeded demo account for product walkthrough and QA validation." className="mt-2 w-full rounded-lg border border-white/10 bg-[#081320] px-3 py-2.5 text-sm text-white outline-none focus:border-amber-300/60" /></label>
+            <label className="sm:col-span-2 text-xs text-slate-300">Audit reason<textarea name="note" required minLength={12} maxLength={600} rows={2} placeholder="Documented operational exception and approval reason." className="mt-2 w-full rounded-lg border border-white/10 bg-[#081320] px-3 py-2.5 text-sm text-white outline-none focus:border-amber-300/60" /></label>
             <button className="rounded-lg bg-amber-300 px-4 py-2.5 text-xs font-semibold text-[#241b05] transition hover:bg-amber-200 sm:col-span-2 sm:justify-self-end">Enable manual pass</button>
           </form>
         </div>
