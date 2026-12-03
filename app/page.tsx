@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { AnimatedMetrics } from "@/components/animated-metrics";
-import { CurrentAvailability } from "@/components/current-availability";
+import { ToolsShowcase } from "@/components/tools-showcase";
 
 export const dynamic = "force-dynamic";
 
@@ -45,17 +44,20 @@ export default function Home() {
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-[#08101b]/55 px-3 py-1.5 text-[10px] uppercase tracking-[.16em] text-slate-300 backdrop-blur"><span className="h-1.5 w-1.5 rounded-full bg-[#26d6c2] shadow-[0_0_12px_#26d6c2]" />An AI research and model-training platform</div>
             <h1 className="mt-7 text-[clamp(42px,7vw,78px)] font-semibold leading-[.99] tracking-[-.055em]">Better AI starts<br className="hidden sm:block" /> with <span className="bg-gradient-to-r from-[#8ab8ff] via-[#56a4ff] to-[#36d7c5] bg-clip-text text-transparent">better judgment.</span></h1>
-            <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">Complete AI training tasks to generate high-quality data for our models. Qualified contributors can explore active briefs with clear per-task rates and receive private assignments through Gamdir.</p>
+            <p className="mt-6 max-w-xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8">Qualified contributors work inside enterprise-grade annotation tools on private briefs assigned by our research team—with clear per-task rates and quality-gated payouts.</p>
             <div className="mt-8 flex flex-wrap items-center gap-3"><Link href="/signup" className="rounded-full bg-[#4f8cff] px-6 py-3.5 text-sm font-semibold text-[#07101a] shadow-[0_10px_40px_-14px_rgba(79,140,255,.85)] transition hover:bg-[#78aaff]">Create a free account <span className="ml-1.5">↗</span></Link><Link href="/login" className="rounded-full border border-[#7eb6ff]/45 bg-[#08101b]/55 px-6 py-3.5 text-sm font-medium text-white backdrop-blur transition hover:border-[#7eb6ff] hover:bg-[#4f8cff]/10">Sign in</Link><Link href="/how-it-works" className="rounded-full border border-white/15 bg-[#08101b]/40 px-6 py-3.5 text-sm font-medium text-white backdrop-blur transition hover:border-white/30">How the process works</Link></div>
-            <div className="mt-10 max-w-lg"><AnimatedMetrics /></div>
-            <p className="mt-4 text-[11px] text-slate-400">Qualification rules only—not client-volume, work-availability, or earnings claims.</p>
+            <div className="mt-9 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#26d6c2]" />Certificate-reviewed contributors</span>
+              <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#26d6c2]" />Private task assignments</span>
+              <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#26d6c2]" />QA-gated payments</span>
+            </div>
           </div>
           <div className="hidden lg:block"><div className="ml-auto max-w-[310px] rounded-2xl border border-white/15 bg-[#0a1422]/70 p-5 shadow-2xl backdrop-blur-xl"><p className="font-mono text-[10px] uppercase tracking-[.18em] text-[#7eb6ff]">Access protocol</p><div className="mt-5 space-y-3"><div className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[.025] p-3"><span className="font-mono text-xs text-[#26d6c2]">A</span><span className="text-xs text-slate-200">Certificate review</span><span className="ml-auto text-[10px] text-slate-500">issuer + holder</span></div><div className="flex items-center gap-3 rounded-xl border border-[#4f8cff]/30 bg-[#4f8cff]/[.07] p-3"><span className="font-mono text-xs text-[#7eb6ff]">B</span><span className="text-xs text-slate-200">Randomized assessment</span><span className="ml-auto text-[10px] text-slate-500">10 questions</span></div></div><div className="mt-5 border-t border-white/10 pt-4 text-[11px] leading-5 text-slate-400">Complete qualification to access the training-task catalog. No access charges or invite incentives.</div></div></div>
         </div>
         <div className="pointer-events-none absolute bottom-0 left-0 h-px w-full bg-gradient-to-r from-transparent via-[#4f8cff]/70 to-transparent" />
       </section>
 
-      <div className="mx-auto max-w-7xl px-5 pt-8 sm:px-8"><CurrentAvailability compact /></div>
+      <ToolsShowcase />
 
       <section id="standard" className="mx-auto grid max-w-7xl gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[.78fr_1.22fr] lg:gap-20 lg:py-28">
         <div><p className="text-[10px] uppercase tracking-[.22em] text-[#7eb6ff]">The operating standard</p><h2 className="mt-4 max-w-lg text-3xl font-semibold leading-tight tracking-[-.04em] sm:text-4xl">Trust is earned at the edges.</h2><p className="mt-5 max-w-md text-sm leading-7 text-slate-400">Quality depends on decisions that survive difficult cases: partial objects, negation, uncertain speech, conflicting evidence, and subtle hallucinations.</p><div className="mt-8 overflow-hidden rounded-2xl border border-white/10"><div className="relative h-52 sm:h-60"><Image src="/images/gamdir-professional-card.webp" alt="A professional focused on laptop-based review work" fill sizes="(max-width: 768px) 100vw, 480px" className="object-cover object-center" /><div className="absolute inset-0 bg-gradient-to-t from-[#080e17]/90 via-transparent to-transparent" /><p className="absolute bottom-4 left-4 font-mono text-[9px] uppercase tracking-[.16em] text-white/80">Precision before volume</p></div></div></div>

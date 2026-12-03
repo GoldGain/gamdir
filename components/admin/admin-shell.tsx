@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/app/dashboard/actions";
 
-type IconName = "overview" | "verify" | "users" | "tasks" | "payouts" | "analytics" | "audit" | "audio";
+type IconName = "overview" | "verify" | "users" | "tasks" | "review" | "payouts" | "analytics" | "audit" | "audio";
 
 type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean };
 
-export type AdminBadges = { documents: number; assignments: number };
+export type AdminBadges = { documents: number; assignments: number; reviews: number };
 
 function Icon({ name }: { name: IconName }) {
   const common = { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
@@ -18,6 +18,7 @@ function Icon({ name }: { name: IconName }) {
   if (name === "users") return <svg {...common}><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" /></svg>;
   if (name === "tasks") return <svg {...common}><rect x="4" y="4" width="16" height="17" rx="2" /><path d="M8 3v3m8-3v3M8 11h8M8 15h5" /></svg>;
   if (name === "payouts") return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M16 15h2" /></svg>;
+  if (name === "review") return <svg {...common}><path d="M9 11.5 11 13.5l4-4.5" /><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 21v-3h8v3" /></svg>;
   if (name === "analytics") return <svg {...common}><path d="M4 19V5m0 14h16" /><path d="m7 15 3-4 3 2 5-7" /></svg>;
   if (name === "audio") return <svg {...common}><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" /></svg>;
   return <svg {...common}><path d="M4 4h16v16H4z" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>;
@@ -29,6 +30,7 @@ const titles: Record<string, string> = {
   "/admin/assessments": "Assessment Outcomes",
   "/admin/users": "User Management",
   "/admin/tasks": "Task Library",
+  "/admin/review": "Task Review",
   "/admin/payouts": "Payout Requests",
   "/admin/voice-review": "Voice Conversation Review",
   "/admin/analytics": "Analytics",
@@ -58,6 +60,7 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
     ] },
     { label: "Work", items: [
       { href: "/admin/tasks", label: "Task Library", icon: "tasks", badge: badges.assignments },
+      { href: "/admin/review", label: "Task Review", icon: "review", badge: badges.reviews },
       { href: "/admin/payouts", label: "Payout Requests", icon: "payouts" },
       { href: "/admin/voice-review", label: "Voice Conversation Review", icon: "audio" },
     ] },
@@ -67,7 +70,7 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
     ] },
   ];
 
-  const currentTitle = titles[pathname] ?? "Operations";
+  const currentTitle = titles[pathname] ?? Object.entries(titles).find(([href]) => href !== "/admin" && pathname.startsWith(`${href}/`))?.[1] ?? "Operations";
 
   const navigation = (
     <nav aria-label="Admin sections" className="flex-1 overflow-y-auto px-3 pb-4">

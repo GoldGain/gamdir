@@ -1,0 +1,216 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireAdmin } from "@/lib/admin";
+import { adminDb } from "@/lib/db";
+import { formatUsd } from "@/lib/currency";
+import { adminErrorCopy } from "@/lib/admin-messages";
+import { instructionSteps, isWorkType, normalizeLabelSet, ticketCode, WORK_TYPE_META, type EvidenceFile, type SubmissionPayload } from "@/lib/task-work";
+import { reviewTaskSubmission } from "@/app/admin/actions";
+import { Badge, Card, fieldClass, formatDateTime, primaryButton, secondaryButton, type Tone } from "@/components/admin/ui";
+import { SubmitButton } from "@/components/admin/dialog";
+import AdminNotice from "../../notice";
+import WorkPreview, { type PreviewEvidence } from "@/components/admin/work-preview";
+
+export const metadata: Metadata = { title: "Submission review", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Submission = {
+  id: string;
+  assignment_id: string;
+  task_id: string;
+  user_id: string;
+  status: string;
+  payload: SubmissionPayload | null;
+  worker_notes: string | null;
+  evidence: unknown;
+  pay_rate_usd: number | string;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  reviewer_note: string | null;
+  paid_at: string | null;
+  payout_amount_usd: number | string | null;
+};
+
+type Bundle = {
+  submission: Submission;
+  task: {
+    id: string;
+    title: string;
+    description: string | null;
+    instructions: string | null;
+    work_type: string | null;
+    media_url: string | null;
+    source_text: string | null;
+    label_set: unknown;
+    is_sample: boolean;
+    pay_rate_usd: number | string;
+    project_code: string | null;
+    requires_upload: boolean;
+    category_name: string | null;
+  };
+  worker: { id: string; email: string; name: string | null };
+  assignment: { id: string; status: string; note: string | null; due_at: string | null; assigned_at: string };
+  wallet: { balance_usd: number | string };
+};
+
+const STATUS_TONE: Record<string, Tone> = { submitted: "amber", approved: "green", rejected: "red" };
+const STATUS_LABEL: Record<string, string> = { submitted: "Awaiting review", approved: "Approved", rejected: "Revision requested" };
+
+export default async function SubmissionReviewPage({ params, searchParams }: { params: Promise<{ submissionId: string }>; searchParams: Promise<{ error?: string; updated?: string; amount?: string }> }) {
+  const { submissionId } = await params;
+  const query = await searchParams;
+  if (!UUID.test(submissionId)) notFound();
+  const { userId } = await requireAdmin();
+
+  const db = adminDb();
+  const { data, error } = await db.rpc("admin_get_gamdir_task_submission", { p_admin_id: userId, p_submission_id: submissionId });
+  if (error || !data) notFound();
+  const bundle = data as Bundle;
+  const { submission, task, worker, assignment, wallet } = bundle;
+
+  const rawEvidence = Array.isArray(submission.evidence) ? submission.evidence : [];
+  const evidence: PreviewEvidence[] = (await Promise.all(rawEvidence.slice(0, 20).map(async (item) => {
+    const file = item as Partial<EvidenceFile>;
+    if (typeof file.path !== "string" || !file.path) return null;
+    const { data: signed } = await db.storage.from("gamdir-task-submissions").createSignedUrl(file.path, 60 * 60);
+    return {
+      path: file.path,
+      name: typeof file.name === "string" ? file.name : "evidence",
+      size: Number(file.size) || 0,
+      type: typeof file.type === "string" ? file.type : "application/octet-stream",
+      url: signed?.signedUrl ?? null,
+    };
+  }))).filter((file): file is PreviewEvidence => file !== null);
+
+  const workType = isWorkType(task.work_type) ? task.work_type : "text";
+  const meta = WORK_TYPE_META[workType];
+  const labels = normalizeLabelSet(task.label_set);
+  const steps = instructionSteps(task.instructions);
+  const pending = submission.status === "submitted";
+  const rate = Number(task.pay_rate_usd ?? 0);
+  const payout = Number(submission.payout_amount_usd ?? 0);
+  const walletBalance = Number(wallet?.balance_usd ?? 0);
+
+  return (
+    <div className="space-y-6">
+      {query.error && <AdminNotice key={`error-${query.error}`} error message={adminErrorCopy[query.error] ?? "The review operation was not completed."} />}
+      {query.updated === "approved" && <AdminNotice key="approved" error={false} message={Number(query.amount ?? 0) > 0 ? `Work approved. ${formatUsd(Number(query.amount))} was credited to ${worker.name || worker.email}'s wallet.` : "Practice work approved. No payment was credited."} />}
+      {query.updated === "rejected" && <AdminNotice key="rejected" error={false} message="Revision requested. The worker can reopen the ticket and resubmit their work." />}
+
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/admin/review" className="text-[11px] text-slate-500 transition hover:text-white">← Review queue</Link>
+            <span aria-hidden="true" className="text-slate-700">/</span>
+            <span className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">{ticketCode(task.project_code, submission.assignment_id)}</span>
+            <Badge tone={STATUS_TONE[submission.status] ?? "neutral"}>{STATUS_LABEL[submission.status] ?? submission.status}</Badge>
+            {task.is_sample && <Badge tone="neutral">Practice</Badge>}
+          </div>
+          <h1 className="mt-2 max-w-3xl text-2xl font-semibold leading-tight tracking-[-.03em] text-white sm:text-[30px]">{task.title}</h1>
+          <p className="mt-2 text-xs text-slate-500">{task.category_name ?? "General"} · submitted {formatDateTime(submission.submitted_at)} · assignment {assignment.status.replace(/_/g, " ")}</p>
+        </div>
+        <div className="rounded-xl border border-white/[.08] bg-[#0f1d2e] px-4 py-3 text-right">
+          <p className="font-mono text-[9px] uppercase tracking-[.14em] text-slate-500">Ticket rate</p>
+          <p className="mt-1 font-mono text-xl text-white">{task.is_sample ? "Practice" : rate > 0 ? formatUsd(rate) : "Unpaid"}</p>
+          <p className="mt-0.5 text-[10px] text-slate-500">Wallet balance {formatUsd(walletBalance)}</p>
+        </div>
+      </header>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-5">
+          <Card className="p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/[.06] pb-3">
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[.16em] text-[#5fd9c9]">Submitted work</p>
+                <p className="mt-1 text-sm text-slate-200">{meta.label}</p>
+              </div>
+              <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-medium ${meta.tint}`}>{meta.tool}</span>
+            </div>
+            <WorkPreview workType={workType} mediaUrl={task.media_url} sourceText={task.source_text} labels={labels.length ? labels : ["Object"]} payload={submission.payload} evidence={evidence} />
+          </Card>
+
+          <Card className="p-4 sm:p-5">
+            <p className="font-mono text-[9px] uppercase tracking-[.16em] text-[#5fd9c9]">Worker submission notes</p>
+            <p className="mt-2 whitespace-pre-wrap text-[12px] leading-6 text-slate-300">{submission.worker_notes || "The worker did not add notes."}</p>
+          </Card>
+
+          {pending ? (
+            <Card className="border-[#2ee6c8]/20 p-4 sm:p-5">
+              <p className="font-mono text-[9px] uppercase tracking-[.16em] text-[#5fd9c9]">Decision</p>
+              <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                <form action={reviewTaskSubmission} className="rounded-xl border border-[#2ee6c8]/25 bg-[#2ee6c8]/[.05] p-4">
+                  <input type="hidden" name="submission_id" value={submission.id} />
+                  <input type="hidden" name="decision" value="approved" />
+                  <p className="text-sm font-semibold text-[#c8f5ee]">Approve & pay</p>
+                  <p className="mt-1 text-[11px] leading-5 text-[#a4ece3]">{task.is_sample ? "Practice ticket — approval closes the assignment without a wallet credit." : `${rate > 0 ? formatUsd(rate) : "The configured rate"} is credited to the worker's wallet immediately and written to the wallet ledger.`}</p>
+                  <label className="mt-3 block text-[11px] text-[#c8f5ee]">
+                    Approval note (optional)
+                    <textarea name="reviewer_note" rows={2} maxLength={1200} placeholder="Quality notes shared with the worker." className={fieldClass} />
+                  </label>
+                  <SubmitButton className={`${primaryButton} mt-3 w-full`} pendingLabel="Approving…">{task.is_sample ? "Approve practice work" : `Approve & pay ${rate > 0 ? formatUsd(rate) : ""}`}</SubmitButton>
+                </form>
+                <form action={reviewTaskSubmission} className="rounded-xl border border-rose-300/20 bg-rose-400/[.04] p-4">
+                  <input type="hidden" name="submission_id" value={submission.id} />
+                  <input type="hidden" name="decision" value="rejected" />
+                  <p className="text-sm font-semibold text-rose-100">Request revision</p>
+                  <p className="mt-1 text-[11px] leading-5 text-rose-100/70">The ticket returns to the worker with your note. Their annotations stay pre-loaded so they can fix and resubmit.</p>
+                  <label className="mt-3 block text-[11px] text-rose-100">
+                    What needs fixing? (required)
+                    <textarea name="reviewer_note" required minLength={12} maxLength={1200} rows={3} placeholder="e.g. Box 3 misses the rear wheel; relabel the cyclist as PERSON." className={fieldClass} />
+                  </label>
+                  <SubmitButton className={`${secondaryButton} mt-3 w-full border-rose-300/30 text-rose-100 hover:border-rose-300/60`} pendingLabel="Sending…">Request revision</SubmitButton>
+                </form>
+              </div>
+            </Card>
+          ) : (
+            <Card className="p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">Review outcome</p>
+                <Badge tone={STATUS_TONE[submission.status] ?? "neutral"}>{STATUS_LABEL[submission.status] ?? submission.status}</Badge>
+              </div>
+              <dl className="mt-3 grid gap-3 text-[11px] sm:grid-cols-3">
+                <div><dt className="text-slate-500">Reviewed</dt><dd className="mt-1 text-slate-200">{formatDateTime(submission.reviewed_at)}</dd></div>
+                <div><dt className="text-slate-500">Payout credited</dt><dd className="mt-1 font-mono text-slate-200">{payout > 0 ? formatUsd(payout) : "None"}</dd></div>
+                <div><dt className="text-slate-500">Worker wallet now</dt><dd className="mt-1 font-mono text-slate-200">{formatUsd(walletBalance)}</dd></div>
+              </dl>
+              {submission.reviewer_note && <p className="mt-3 rounded-lg border border-white/[.07] bg-[#081320] px-3 py-2.5 text-[11px] leading-5 text-slate-300"><span className="font-semibold text-slate-100">Reviewer note: </span>{submission.reviewer_note}</p>}
+            </Card>
+          )}
+        </div>
+
+        <aside className="space-y-4">
+          <Card className="p-4">
+            <p className="font-mono text-[9px] uppercase tracking-[.14em] text-slate-500">Worker</p>
+            <p className="mt-2 text-sm font-medium text-white">{worker.name || "Unnamed contributor"}</p>
+            <p className="mt-0.5 break-all text-[11px] text-slate-400">{worker.email}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/[.06] pt-3 text-[11px]">
+              <div><p className="text-slate-500">Wallet</p><p className="mt-1 font-mono text-slate-200">{formatUsd(walletBalance)}</p></div>
+              <div><p className="text-slate-500">Due</p><p className="mt-1 text-slate-200">{formatDateTime(assignment.due_at)}</p></div>
+            </div>
+            {assignment.note && <p className="mt-3 rounded-lg border border-white/[.07] bg-[#081320] px-3 py-2 text-[11px] leading-5 text-slate-400"><span className="font-semibold text-slate-200">Assignment note: </span>{assignment.note}</p>}
+          </Card>
+
+          <Card className="p-4">
+            <p className="font-mono text-[9px] uppercase tracking-[.14em] text-slate-500">Task brief</p>
+            {task.description && <p className="mt-2 text-[11px] leading-5 text-slate-400">{task.description}</p>}
+            <ol className="mt-3 space-y-2.5">
+              {steps.map((step, index) => (
+                <li key={`${step.title}-${index}`} className="flex gap-2.5">
+                  <span aria-hidden="true" className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-[#2ee6c8]/30 font-mono text-[8px] font-bold text-[#8bf1e2]">{index + 1}</span>
+                  <div className="min-w-0 text-[11px] leading-5"><p className="font-medium text-slate-200">{step.title}</p><p className="whitespace-pre-line text-slate-500">{step.body}</p></div>
+                </li>
+              ))}
+              {steps.length === 0 && <li className="text-[11px] text-slate-500">No instructions attached.</li>}
+            </ol>
+            <div className="mt-3 border-t border-white/[.06] pt-3 text-[11px] text-slate-500">
+              <p>Labels: <span className="text-slate-300">{labels.length ? labels.join(", ") : "None configured"}</span></p>
+              <p className="mt-1">Upload required: <span className="text-slate-300">{task.requires_upload ? "Yes" : "No"}</span></p>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}

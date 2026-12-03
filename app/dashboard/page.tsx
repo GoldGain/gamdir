@@ -7,6 +7,7 @@ import { WorkerNavigation } from "@/components/worker-navigation";
 import { getWorkerQualification } from "@/components/worker-qualification";
 import { VerificationModalProvider } from "@/components/verification-modal";
 import { adminDb } from "@/lib/db";
+import { formatUsd } from "@/lib/currency";
 import { getReviewReadiness } from "@/lib/review-readiness";
 import { currentUserId } from "@/lib/session";
 import { WorkerRail } from "@/components/worker-workspace";
@@ -26,8 +27,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const pageNumber = Number.parseInt(pageParam ?? "0", 10);
   const page = Number.isSafeInteger(pageNumber) && pageNumber >= 0 ? Math.min(pageNumber, 40000) : 0;
   const db = adminDb();
-  const [profileResult, categoriesResult, tasksResult, documentResult, attemptResult, readiness, approvedDocument, pendingDocuments] = await Promise.all([
-    db.from("gamdir_profiles").select("email,tier_level,role").eq("id", userId).maybeSingle(),
+  const [profileResult, categoriesResult, tasksResult, documentResult, attemptResult, readiness, approvedDocument, pendingDocuments, openWorkResult, reviewWorkResult] = await Promise.all([
+    db.from("gamdir_profiles").select("email,tier_level,role,wallet_balance_usd").eq("id", userId).maybeSingle(),
     db.from("gamdir_categories").select("id,name").order("name").limit(500),
     db.rpc("list_gamdir_public_tasks", { p_query: query || null, p_category: category || null, p_offset: page * CATALOG_PAGE_SIZE, p_limit: CATALOG_PAGE_SIZE }),
     db.from("gamdir_verifications").select("status").eq("user_id", userId).order("submitted_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
@@ -35,6 +36,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     getReviewReadiness(),
     db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
     db.from("gamdir_verifications").select("id").eq("user_id", userId).eq("status", "pending").limit(1).maybeSingle(),
+    db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).eq("user_id", userId).in("status", ["assigned", "in_progress"]),
+    db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "submitted"),
   ]);
   if (profileResult.error || !profileResult.data) redirect("/login?error=status");
   const profile = profileResult.data;
@@ -71,16 +74,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
       {verifiedParam && qualification.qualified && <p role="status" className="mt-6 rounded-xl border border-[#5be0cd]/20 bg-[#5be0cd]/[.06] p-4 text-sm text-[#a4ece3]">Your documents and assessment have been approved. You can now open eligible briefs.</p>}
 
-      <section aria-label="Voice Conversation Training" className={`mt-6 rounded-xl border p-5 sm:p-6 ${qualification.qualified ? "border-[#5be0cd]/25 bg-[#12302e]/35" : "border-white/[.08] bg-[#101c2a]"}`}>
-        <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[.18em] text-[#7edfcf]">Voice Conversation Training</p><h2 className="mt-2 text-lg font-semibold">Practice a real 10-minute conversation</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-200">Voice Training: Invite a friend to have a 10-minute conversation. You will both be paid $0.25 for a successful 10-minute session.</p><p className="mt-2 text-xs text-slate-400">{qualification.qualified ? "Open to currently qualified Annotation Tier 1 contributors; new sessions may pause if recording cleanup is unhealthy." : "Complete current Annotation Tier 1 qualification to unlock voice sessions."}</p></div>{qualification.qualified ? <Link href="/dashboard/voice-training" className="shrink-0 rounded-lg bg-[#5be0cd] px-4 py-2.5 text-sm font-semibold text-[#09211e]">Start Session</Link> : <span className="rounded-lg border border-white/10 px-4 py-2.5 text-xs text-slate-500">Tier 1 required</span>}</div>
-      </section>
 
       {rejectedReason && <div className="mt-6"><RejectionBanner reason={rejectedReason} /></div>}
       {!rejectedReason && nextStep && !qualification.qualified && <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-white/[.08] bg-[#101c2a] px-4 py-3 text-xs leading-5 text-slate-400"><span className="font-mono text-[10px] uppercase tracking-[.14em] text-[#7edfcf]">Next step</span><span className="text-slate-200">{nextStep.title}.</span><span>{nextStep.detail}</span>{nextStep.cta && <Link href={nextStep.href} className="font-medium text-[#8de7d9] hover:text-white">{nextStep.cta} →</Link>}</p>}      <div className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Public briefs</p><p className="mt-3 text-3xl font-semibold tracking-tight">{taskLoadError ? "—" : totalCatalog}</p><p className="mt-2 text-[11px] text-slate-500">Open tasks marked visible</p></div>
-        <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Training categories</p><p className="mt-3 text-3xl font-semibold tracking-tight">{taskLoadError ? "—" : categories.length}</p><p className="mt-2 text-[11px] text-slate-500">Image · text · audio · response quality</p></div>
+        <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Open work tickets</p><p className="mt-3 text-3xl font-semibold tracking-tight">{openWorkResult.error ? "—" : openWorkResult.count ?? 0}</p><Link href="/dashboard/tasks" className="mt-2 inline-block text-[11px] font-medium text-[#86e7d8] hover:underline">Open work queue ↗</Link></div>
+        <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">In QA review</p><p className="mt-3 text-3xl font-semibold tracking-tight text-amber-200">{reviewWorkResult.error ? "—" : reviewWorkResult.count ?? 0}</p><p className="mt-2 text-[11px] text-slate-500">Submissions checked by the research team</p></div>
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Qualification</p><p className={`mt-4 text-sm font-semibold ${qualification.qualified ? "text-[#8de7d9]" : "text-amber-200"}`}>{qualification.unavailable ? "Status unavailable" : qualification.qualified ? "Approved" : "Verification needed"}</p><p className="mt-3 text-[11px] text-slate-500">{qualification.qualified ? "Documents & assessment approved" : "Required to open a brief"}</p></div>
-        <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Payout settings</p><p className="mt-4 text-sm font-semibold text-slate-200">Your preferences</p><Link href="/dashboard/payouts" className="mt-3 inline-block text-[11px] font-medium text-[#86e7d8] hover:underline">Manage payout method ↗</Link></div>
+        <div className="rounded-xl border border-[#5be0cd]/20 bg-[linear-gradient(135deg,rgba(91,224,205,.08),rgba(16,28,42,.6))] p-5"><p className="text-xs text-slate-400">Wallet balance</p><p className="mt-3 text-3xl font-semibold tracking-tight text-white">{formatUsd(profile.wallet_balance_usd ?? 0)}</p><Link href="/dashboard/payouts" className="mt-2 inline-block text-[11px] font-medium text-[#86e7d8] hover:underline">Payout settings ↗</Link></div>
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_280px]">
         <section className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5 sm:p-6" aria-label="Application progress">

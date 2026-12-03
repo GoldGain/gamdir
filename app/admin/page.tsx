@@ -26,12 +26,13 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
   const { userId } = await requireAdmin();
   const params = await searchParams;
   const db = adminDb();
-  const [overviewResult, documentsResult, assessmentResults, assignmentsResult, emailsResult] = await Promise.all([
+  const [overviewResult, documentsResult, assessmentResults, assignmentsResult, emailsResult, reviewsResult] = await Promise.all([
     db.rpc("get_gamdir_admin_overview", { p_admin_id: userId }),
     db.from("gamdir_verifications").select("id,user_id,holder_name,certificate_id,submitted_at").eq("status", "pending").order("submitted_at", { ascending: true }).limit(4),
     db.from("gamdir_assessment_attempts").select("id,user_id,score,passed,review_status,submitted_at").order("submitted_at", { ascending: false }).limit(4),
     db.from("gamdir_task_assignments").select("id,task_id,user_id,status,assigned_at").order("assigned_at", { ascending: false }).limit(5),
     db.from("gamdir_email_events").select("id,recipient,kind,status,created_at").order("created_at", { ascending: false }).limit(5),
+    db.from("gamdir_task_submissions").select("id", { count: "exact", head: true }).eq("status", "submitted"),
   ]);
 
   const overview = ((overviewResult.data ?? []) as Overview[])[0] ?? null;
@@ -48,12 +49,14 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
     ...assignments.map((row) => row.user_id),
   ]);
 
-  const loadError = overviewResult.error || documentsResult.error || assessmentResults.error || assignmentsResult.error || emailsResult.error;
+  const loadError = overviewResult.error || documentsResult.error || assessmentResults.error || assignmentsResult.error || emailsResult.error || reviewsResult.error;
+  const pendingReviews = reviewsResult.error ? null : reviewsResult.count ?? 0;
   const metrics = [
     { label: "Total users", value: overview ? String(overview.total_users) : "—", detail: "Registered accounts", tone: "blue" as const, href: "/admin/users" },
     { label: "Pending documents", value: overview ? String(overview.pending_documents) : "—", detail: "Awaiting document review", tone: overview && overview.pending_documents > 0 ? "amber" as const : "green" as const, href: "/admin/verification" },
     { label: "Assessment pass mark", value: "8/10", detail: "Passing scores auto-approved", tone: "green" as const, href: "/admin/assessments" },
     { label: "Tasks assigned", value: overview ? String(overview.tasks_assigned) : "—", detail: `${overview?.active_assignments ?? 0} still active`, tone: "blue" as const, href: "/admin/tasks" },
+    { label: "Awaiting task review", value: pendingReviews === null ? "—" : String(pendingReviews), detail: "Submitted work to inspect", tone: pendingReviews ? "amber" as const : "green" as const, href: "/admin/review" },
     { label: "Total paid", value: overview ? formatUsd(overview.total_paid_usd) : "—", detail: "Recorded completed payouts", tone: "green" as const, href: "/admin/payouts" },
   ];
 
@@ -75,7 +78,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       {params.updated && <AdminNotice key={`updated-${params.updated}`} error={false} message={adminUpdatedCopy[params.updated] ?? "Record updated."} />}
       {loadError && <ErrorBanner>Some overview data could not be loaded. Missing values are unavailable, not proof that no records exist.</ErrorBanner>}
 
-      <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {metrics.map((metric) => <StatCard key={metric.label} {...metric} />)}
       </section>
 

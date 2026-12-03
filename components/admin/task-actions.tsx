@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { assignTask, createTask, setTaskArchived, setTaskMarketplaceVisibility } from "@/app/admin/actions";
+import { assignTask, setTaskArchived, setTaskMarketplaceVisibility } from "@/app/admin/actions";
 import { Modal, SubmitButton } from "@/components/admin/dialog";
 import { fieldClass, primaryButton, quietButton, secondaryButton } from "@/components/admin/ui";
 
@@ -108,58 +108,6 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
               <SubmitButton className={primaryButton} pendingLabel="Assigning…" disabled={!selected || closed || voiceTask}>Assign task</SubmitButton>
             </div>
-          </div>
-        </form>
-      </Modal>
-    </>
-  );
-}
-
-export function CreateTaskDialog({ categories }: { categories: { id: string; name: string }[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} className={primaryButton} aria-haspopup="dialog">+ New task</button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Add a task to the library" description="New tasks are hidden from the public catalog until an administrator marks them public. Open hidden standard tasks can still be assigned privately." wide>
-        <form action={createTask} className="space-y-4">
-          <label className="block text-xs text-slate-300">
-            Title
-            <input name="title" required minLength={4} maxLength={160} placeholder="Boundary annotation — urban delivery scenes" className={fieldClass} />
-          </label>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className="text-xs text-slate-300">
-              Category
-              <select name="category_id" defaultValue="" className={fieldClass}>
-                <option value="">General</option>
-                {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-              </select>
-            </label>
-            <label className="text-xs text-slate-300">
-              Tier requirement
-              <select name="tier_requirement" defaultValue="1" className={fieldClass}>
-                {[1, 2, 3, 4, 5].map((tier) => <option key={tier} value={tier}>Tier {tier}</option>)}
-              </select>
-            </label>
-            <label className="text-xs text-slate-300">
-              Rate per task (USD)
-              <input name="pay_rate_usd" type="number" min="0" max="100000" step="0.01" defaultValue="0" className={fieldClass} />
-            </label>
-          </div>
-          <label className="block text-xs text-slate-300">
-            Short description
-            <textarea name="description" maxLength={2000} rows={2} placeholder="One or two sentences shown on the task card." className={fieldClass} />
-          </label>
-          <label className="block text-xs text-slate-300">
-            Instructions for the worker
-            <textarea name="instructions" required minLength={10} maxLength={8000} rows={6} placeholder="Step-by-step instructions, acceptance criteria and what to submit." className={fieldClass} />
-          </label>
-          <label className="flex items-start gap-2.5 rounded-xl border border-white/[.07] bg-[#081320] px-4 py-3 text-xs leading-5 text-slate-300">
-            <input type="checkbox" name="is_sample" defaultChecked className="mt-0.5 h-4 w-4 accent-[#2ee6c8]" />
-            <span>Mark as sample or test data. Keep it checked for demos and practice-only entries; clear it only for approved AI training work with confirmed source material and a rate.</span>
-          </label>
-          <div className="flex justify-end gap-2 border-t border-white/[.07] pt-4">
-            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-            <SubmitButton className={primaryButton} pendingLabel="Creating…">Create task</SubmitButton>
           </div>
         </form>
       </Modal>

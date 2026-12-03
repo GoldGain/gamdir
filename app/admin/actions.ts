@@ -11,6 +11,7 @@ const DOCS = "/admin/verification";
 const USERS = "/admin/users";
 const TASKS = "/admin/tasks";
 const PAYOUTS = "/admin/payouts";
+const REVIEW = "/admin/review";
 
 async function adminIdentity() {
   const userId = await currentUserId();
@@ -22,6 +23,21 @@ async function adminIdentity() {
 
 function clean(formData: FormData, key: string, max = 600) {
   return String(formData.get(key) ?? "").trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
+}
+
+/** Preserves newlines and tabs for authored instructions and source material. */
+function multiline(formData: FormData, key: string, max = 12000) {
+  return String(formData.get(key) ?? "").trim().replace(/\r\n/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").slice(0, max);
+}
+
+function labelArray(formData: FormData) {
+  try {
+    const parsed = JSON.parse(String(formData.get("label_set") ?? "[]"));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string").map((item) => item.trim().slice(0, 60)).filter(Boolean).slice(0, 30);
+  } catch {
+    return [];
+  }
 }
 
 function mailParam(delivery: GamdirEmailDelivery) {
@@ -230,15 +246,21 @@ export async function createTask(formData: FormData) {
   const adminId = await adminIdentity();
   const title = clean(formData, "title", 160);
   const description = clean(formData, "description", 2000);
-  const instructions = clean(formData, "instructions", 8000);
+  const instructions = multiline(formData, "instructions", 12000);
   const categoryId = clean(formData, "category_id", 80);
   const tier = Number.parseInt(clean(formData, "tier_requirement", 4), 10);
   const rate = Number.parseFloat(clean(formData, "pay_rate_usd", 20));
   const isSample = formData.get("is_sample") === "on";
+  const workType = clean(formData, "work_type", 20);
+  const mediaUrl = clean(formData, "media_url", 2048);
+  const sourceText = multiline(formData, "source_text", 20000);
+  const requiresUpload = formData.get("requires_upload") === "on";
 
-  if (title.length < 4 || instructions.length < 10 || !Number.isFinite(tier) || !Number.isFinite(rate)) redirect(`${TASKS}?error=task_create#tasks`);
+  if (title.length < 4 || instructions.length < 10 || !Number.isFinite(tier) || !Number.isFinite(rate) || !["image", "text", "audio", "video", "response"].includes(workType)) {
+    redirect(`${TASKS}?error=task_create#tasks`);
+  }
 
-  const { error } = await adminDb().rpc("admin_create_gamdir_task", {
+  const { error } = await adminDb().rpc("admin_create_gamdir_task_v2", {
     p_admin_id: adminId,
     p_title: title,
     p_description: description || null,
@@ -247,9 +269,100 @@ export async function createTask(formData: FormData) {
     p_tier_requirement: tier,
     p_pay_rate_usd: rate,
     p_is_sample: isSample,
+    p_work_type: workType,
+    p_media_url: mediaUrl || null,
+    p_source_text: sourceText || null,
+    p_label_set: labelArray(formData),
+    p_requires_upload: requiresUpload,
   });
-  if (error) redirect(`${TASKS}?error=task_create#tasks`);
+  if (error) {
+    if (error.message.includes("task_media_required")) redirect(`${TASKS}?error=task_media#tasks`);
+    if (error.message.includes("task_source_text_required")) redirect(`${TASKS}?error=task_source#tasks`);
+    redirect(`${TASKS}?error=task_create#tasks`);
+  }
   redirect(`${TASKS}?updated=created#tasks`);
+}
+
+export async function updateTask(formData: FormData) {
+  const adminId = await adminIdentity();
+  const taskId = clean(formData, "task_id", 80);
+  const title = clean(formData, "title", 160);
+  const description = clean(formData, "description", 2000);
+  const instructions = multiline(formData, "instructions", 12000);
+  const categoryId = clean(formData, "category_id", 80);
+  const tier = Number.parseInt(clean(formData, "tier_requirement", 4), 10);
+  const rate = Number.parseFloat(clean(formData, "pay_rate_usd", 20));
+  const isSample = formData.get("is_sample") === "on";
+  const workType = clean(formData, "work_type", 20);
+  const mediaUrl = clean(formData, "media_url", 2048);
+  const sourceText = multiline(formData, "source_text", 20000);
+  const requiresUpload = formData.get("requires_upload") === "on";
+  if (!taskId || title.length < 4 || instructions.length < 10 || !Number.isFinite(tier) || !Number.isFinite(rate) || !["image", "text", "audio", "video", "response"].includes(workType)) {
+    redirect(`${TASKS}?error=task_update#tasks`);
+  }
+
+  const { error } = await adminDb().rpc("admin_update_gamdir_task_v2", {
+    p_admin_id: adminId,
+    p_task_id: taskId,
+    p_title: title,
+    p_description: description || null,
+    p_instructions: instructions,
+    p_category_id: categoryId || null,
+    p_tier_requirement: tier,
+    p_pay_rate_usd: rate,
+    p_is_sample: isSample,
+    p_work_type: workType,
+    p_media_url: mediaUrl || null,
+    p_source_text: sourceText || null,
+    p_label_set: labelArray(formData),
+    p_requires_upload: requiresUpload,
+  });
+  if (error) redirect(`${TASKS}?error=task_update#tasks`);
+  redirect(`${TASKS}?updated=task_updated#tasks`);
+}
+
+export async function importTasks(formData: FormData) {
+  const adminId = await adminIdentity();
+  const raw = String(formData.get("payload") ?? "");
+  let tasks: unknown;
+  try {
+    tasks = JSON.parse(raw);
+  } catch {
+    redirect(`${TASKS}?error=task_import#tasks`);
+  }
+  if (!Array.isArray(tasks) || tasks.length === 0 || tasks.length > 200) redirect(`${TASKS}?error=task_import#tasks`);
+
+  const { data, error } = await adminDb().rpc("admin_import_gamdir_tasks", { p_admin_id: adminId, p_tasks: tasks });
+  if (error) {
+    console.error("Task import failed", error.message);
+    redirect(`${TASKS}?error=task_import#tasks`);
+  }
+  redirect(`${TASKS}?updated=imported&count=${Number(data ?? 0)}#tasks`);
+}
+
+export async function reviewTaskSubmission(formData: FormData) {
+  const reviewerId = await adminIdentity();
+  const submissionId = clean(formData, "submission_id", 80);
+  const decision = clean(formData, "decision", 20);
+  const note = multiline(formData, "reviewer_note", 1200);
+  const safeId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(submissionId);
+  if (!safeId || !["approved", "rejected"].includes(decision)) redirect(`${REVIEW}?error=review_invalid`);
+  if (decision === "rejected" && note.length < 12) redirect(`${REVIEW}/${submissionId}?error=review_note`);
+
+  const { data, error } = await adminDb().rpc("admin_review_gamdir_task_submission", {
+    p_admin_id: reviewerId,
+    p_submission_id: submissionId,
+    p_decision: decision,
+    p_note: note || null,
+  });
+  if (error) {
+    if (error.message.includes("submission_not_pending")) redirect(`${REVIEW}/${submissionId}?error=review_stale`);
+    if (error.message.includes("review_note_required")) redirect(`${REVIEW}/${submissionId}?error=review_note`);
+    if (error.message.includes("admin_required")) redirect("/dashboard");
+    redirect(`${REVIEW}/${submissionId}?error=review_failed`);
+  }
+  const amount = Number(data ?? 0);
+  redirect(`${REVIEW}/${submissionId}?updated=${decision}&amount=${amount.toFixed(2)}`);
 }
 
 export async function setTaskArchived(formData: FormData) {

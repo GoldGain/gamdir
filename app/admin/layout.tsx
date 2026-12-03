@@ -12,9 +12,10 @@ export const metadata: Metadata = {
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const { userId, email } = await requireAdmin();
   const db = adminDb();
-  const [documents, assignments] = await Promise.all([
+  const [documents, assignments, reviews] = await Promise.all([
     db.from("gamdir_verifications").select("id", { count: "exact", head: true }).eq("status", "pending"),
     db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).in("status", ["assigned", "in_progress", "submitted"]),
+    db.from("gamdir_task_submissions").select("id", { count: "exact", head: true }).eq("status", "submitted"),
   ]);
   // `userId` is intentionally resolved here so every admin route re-validates the
   // session and role before any child page runs its own queries.
@@ -25,6 +26,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       badges={{
         documents: documents.count ?? 0,
         assignments: assignments.count ?? 0,
+        reviews: reviews.count ?? 0,
       }}
     >
       {children}

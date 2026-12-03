@@ -5,3 +5,8 @@ node_modules/
 .DS_Store
 
 *.tsbuildinfo
+
+# Local visual QA artifacts and scripts (development only)
+.screens/
+seed-assets/
+scripts/
