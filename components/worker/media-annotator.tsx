@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDuration, type MediaSegment } from "@/lib/task-work";
 
 const COLORS = ["#f0c36b", "#64a6ff", "#2ee6c8", "#c4a7ff", "#ff9db5", "#8ee08a"];
@@ -30,6 +30,13 @@ export default function MediaAnnotator({ mediaUrl, kind, labels, segments, onCha
 
   const ordered = useMemo(() => segments.slice().sort((a, b) => a.start - b.start), [segments]);
 
+  function togglePlayback() {
+    const media = mediaRef.current;
+    if (!media) return;
+    if (media.paused) void media.play().catch(() => undefined);
+    else media.pause();
+  }
+
   function captureStart() {
     const time = mediaRef.current?.currentTime ?? 0;
     setStart(Number(time.toFixed(2)));
@@ -44,6 +51,13 @@ export default function MediaAnnotator({ mediaUrl, kind, labels, segments, onCha
     mediaRef.current.currentTime = Math.max(0, Math.min(duration || time, time));
     void mediaRef.current.play().catch(() => undefined);
   }
+
+  function seekFromTimeline(event: React.MouseEvent<HTMLDivElement>) {
+    if (!duration) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    seek(ratio * duration);
+  }
   function addSegment() {
     setError(null);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { setError("The segment end must be after its start."); return; }
@@ -55,6 +69,20 @@ export default function MediaAnnotator({ mediaUrl, kind, labels, segments, onCha
   function update(id: string, patch: Partial<MediaSegment>) {
     onChange(segments.map((segment) => segment.id === id ? { ...segment, ...patch } : segment));
   }
+
+  // Keyboard shortcuts make frame-accurate marking practical on long recordings.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (disabled) return;
+      if (event.key === " ") { event.preventDefault(); togglePlayback(); }
+      if (event.key === "[") { event.preventDefault(); captureStart(); }
+      if (event.key === "]") { event.preventDefault(); captureEnd(); }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const progress = duration > 0 ? (current / duration) * 100 : 0;
 
@@ -97,16 +125,38 @@ export default function MediaAnnotator({ mediaUrl, kind, labels, segments, onCha
             >
               <track kind="captions" />
             </audio>
-            <div className="relative mt-4 h-3 overflow-hidden rounded-full bg-white/[.06]" aria-hidden="true">
-              {ordered.map((segment) => (
-                <span key={segment.id} className="absolute inset-y-0 opacity-80" style={{ left: `${duration ? (segment.start / duration) * 100 : 0}%`, width: `${duration ? Math.max(0.6, ((segment.end - segment.start) / duration) * 100) : 0}%`, background: colorFor(segment.label, labels) }} />
-              ))}
-              <span className="absolute inset-y-0 w-[2px] bg-white" style={{ left: `${progress}%` }} />
-            </div>
-            <p className="mt-2 text-center font-mono text-[10px] text-slate-500">{formatDuration(current)} / {formatDuration(duration)}</p>
           </div>
         )}
       </div>
+
+      {mediaUrl && (
+        <div className="rounded-xl border border-white/[.08] bg-[#0a1624] p-3">
+          <div className="flex items-center justify-between gap-3">
+            <button type="button" onClick={togglePlayback} disabled={disabled || !duration} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-slate-300 hover:border-[#2ee6c8]/40 hover:text-white disabled:opacity-40">Play / pause</button>
+            <p className="font-mono text-[10px] text-slate-500">{formatDuration(current)} / {formatDuration(duration)}</p>
+          </div>
+          <div
+            role="slider"
+            aria-label="Media timeline"
+            aria-valuemin={0}
+            aria-valuemax={duration || 0}
+            aria-valuenow={current}
+            tabIndex={duration && !disabled ? 0 : -1}
+            onClick={seekFromTimeline}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft") { event.preventDefault(); seek(Math.max(0, current - 1)); }
+              if (event.key === "ArrowRight") { event.preventDefault(); seek(Math.min(duration, current + 1)); }
+            }}
+            className="relative mt-3 h-4 cursor-pointer overflow-hidden rounded-full bg-white/[.06] outline-none focus:ring-2 focus:ring-[#2ee6c8]/40"
+          >
+            {ordered.map((segment) => (
+              <span key={segment.id} className="absolute inset-y-0 opacity-80" style={{ left: `${duration ? (segment.start / duration) * 100 : 0}%`, width: `${duration ? Math.max(0.6, ((segment.end - segment.start) / duration) * 100) : 0}%`, background: colorFor(segment.label, labels) }} />
+            ))}
+            <span className="absolute inset-y-0 w-[2px] bg-white shadow-[0_0_8px_rgba(255,255,255,.7)]" style={{ left: `${progress}%` }} />
+          </div>
+          <p className="mt-2 text-[10px] text-slate-600">Click to seek · ←/→ move one second · Space play/pause · [ / ] mark start/end</p>
+        </div>
+      )}
 
       <div className="rounded-xl border border-white/[.08] bg-[#0a1624] p-4">
         <div className="flex flex-wrap items-end gap-3">
