@@ -163,7 +163,7 @@ export function TaskFormFields({ categories, defaults = EMPTY }: { categories: {
             </select>
           </label>
           <label className="text-xs text-slate-300">
-            Rate per task (USD)
+            Budget per approved ticket (USD)
             <input name="pay_rate_usd" type="number" min="0" max="100000" step="0.01" defaultValue={defaults.pay_rate_usd} className={fieldClass} />
           </label>
         </div>
@@ -194,7 +194,7 @@ export function CreateTaskDialog({ categories }: { categories: { id: string; nam
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={primaryButton} aria-haspopup="dialog">+ New task</button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Create a work ticket" description="Author the real brief workers will see: instructions, label set, source material and pay rate. New tickets stay out of the public catalog until you mark them public." wide>
+      <Modal open={open} onClose={() => setOpen(false)} title="Create a work ticket" description="Author the real brief workers will see: instructions, label set, source material and budget. Admins can revise the budget later before approval. New tickets stay out of the public catalog until you mark them public." wide>
         <form action={createTask} className="space-y-5">
           <TaskFormFields categories={categories} />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[.07] pt-4">

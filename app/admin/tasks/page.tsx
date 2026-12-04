@@ -130,7 +130,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
         ) : (
           <>
             <TableShell caption="Task library" minWidth={1400}>
-              <TableHead columns={["Task", "Category", "Work surface", "Rate", "Assignments", "Activity", "Review", "Marketplace", "Actions"]} />
+              <TableHead columns={["Task", "Category", "Work surface", "Budget", "Assignments", "Activity", "Review", "Marketplace", "Actions"]} />
               <tbody>
                 {tasks.map((task) => {
                   const workType = isWorkType(task.work_type) ? task.work_type : "text";
@@ -195,7 +195,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
             <Pager basePath="/admin/tasks" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ q: query, category }} />
           </>
         )}
-        <p className="mt-3 text-[11px] leading-5 text-slate-600">Practice tickets are unpaid and never credit a wallet. Paid tickets credit the worker&apos;s wallet balance only when an administrator approves the submission in Task Review. Hidden open standard tickets stay assignable privately; voice-conversation tickets remain public and are never privately assigned.</p>
+        <p className="mt-3 text-[11px] leading-5 text-slate-600">The Budget column is the amount credited for one approved paid ticket; admins can edit it at any time before review. Practice tickets are unpaid and never credit a wallet. Paid tickets credit the worker&apos;s wallet balance only when an administrator approves the submission in Task Review. Hidden open standard tickets stay assignable privately; voice-conversation tickets remain public and are never privately assigned.</p>
       </section>
     </div>
   );

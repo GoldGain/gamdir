@@ -186,7 +186,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             {task.description && <p className="mt-2 text-xs leading-6 text-slate-400">{task.description}</p>}
 
             <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-white/[.06] bg-[#081320] p-3 text-[11px]">
-              <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Rate</dt><dd className="mt-1 font-semibold text-white">{task.isSample ? "Practice" : rate > 0 ? formatUsd(rate) : "Not set"}</dd></div>
+              <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Budget</dt><dd className="mt-1 font-semibold text-white">{task.isSample ? "Practice" : rate > 0 ? formatUsd(rate) : "Not set"}</dd></div>
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Due</dt><dd className="mt-1 text-slate-200">{formatDueDate(task.dueAt)}</dd></div>
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Program</dt><dd className="mt-1 truncate text-slate-200">{task.categoryName || "Research"}</dd></div>
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Tool</dt><dd className="mt-1 truncate text-slate-200">{work.tool}</dd></div>
@@ -292,7 +292,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             <div className="hidden items-center justify-between gap-4 rounded-xl border border-white/[.08] bg-[#0b1724] p-4 lg:flex">
               <div>
                 <p className="text-xs text-slate-400">{meta.status === "revision" ? "Resubmitting replaces your previous submission." : "Submitting sends this ticket to the QA queue."}</p>
-                <p className="mt-1 text-[11px] text-slate-600">Payment releases only after administrator approval.</p>
+                <p className="mt-1 text-[11px] text-slate-600">The displayed budget is released only after administrator QA approval.</p>
               </div>
               <button type="button" onClick={submit} disabled={submitting} aria-busy={submitting} className="inline-flex items-center gap-2 rounded-lg bg-[#2ee6c8] px-5 py-3 text-sm font-semibold text-[#06211d] transition hover:bg-[#7bf3e3] disabled:cursor-not-allowed disabled:opacity-50">
                 {submitting ? "Submitting…" : meta.status === "revision" ? "Resubmit work" : "Submit work"}
