@@ -8,6 +8,7 @@ const links = [
   ["Qualification", "/qualification"],
   ["Annotation quality", "/annotation-quality"],
   ["Trust", "/trust"],
+  ["Privacy", "/privacy"],
 ] as const;
 
 function Mark() {
