@@ -5,7 +5,7 @@ import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
 import { decryptPayoutDetails } from "@/lib/payout-crypto";
 import { dueDateToIso } from "@/lib/task-assignment";
-import { renderAccountBannedEmail, renderFraudCertificateBanEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
+import { renderAccountBannedEmail, renderDocumentApprovedEmail, renderDocumentRejectedEmail, renderFraudCertificateBanEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
 
 const DOCS = "/admin/verification";
 const USERS = "/admin/users";
@@ -72,7 +72,7 @@ async function accountContact(userId: string) {
   const db = adminDb();
   const [account, name] = await Promise.all([
     db.from("gamdir_accounts").select("email,status").eq("id", userId).maybeSingle(),
-    db.from("gamdir_verifications").select("holder_name").eq("user_id", userId).eq("status", "approved").order("reviewed_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("gamdir_verifications").select("holder_name").eq("user_id", userId).order("reviewed_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   return { email: account.data?.email as string | undefined, status: account.data?.status as string | undefined, displayName: (name.data?.holder_name as string | undefined) ?? null };
 }
@@ -112,7 +112,18 @@ export async function reviewCertificate(formData: FormData) {
     if (error.message.includes("applicant_attestation") || error.message.includes("documents_required")) redirect(`${DOCS}?error=documents#documents`);
     redirect(`${DOCS}?error=review#documents`);
   }
-  redirect(`${DOCS}?updated=certificate#documents`);
+  const contact = await accountContact(document.user_id);
+  if (!contact.email) redirect(`${DOCS}?updated=certificate&mail=missing#documents`);
+  const delivery = await sendGamdirEmail({
+    to: contact.email,
+    userId: document.user_id,
+    kind: decision === "approved" ? "document_approved" : "document_rejected",
+    relatedId: id,
+    rendered: decision === "approved"
+      ? renderDocumentApprovedEmail({ workerName: contact.displayName })
+      : renderDocumentRejectedEmail({ reason: note }),
+  });
+  redirect(`${DOCS}?updated=certificate${mailParam(delivery)}#documents`);
 }
 
 export async function setAccountStatus(formData: FormData) {

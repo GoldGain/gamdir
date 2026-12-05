@@ -7,7 +7,7 @@ import {
   rejectionReason,
 } from "@/lib/qualification-steps";
 import { LOGIN_EMAIL_LIMIT, LOGIN_IP_LIMIT, loginRateSubjects } from "@/lib/login-policy";
-import { renderAccountBannedEmail, renderEmailForKind, renderFraudCertificateBanEmail, renderReminderEmail, renderTaskAssignedEmail } from "@/lib/email";
+import { renderAccountBannedEmail, renderDocumentApprovedEmail, renderDocumentRejectedEmail, renderEmailForKind, renderFraudCertificateBanEmail, renderReminderEmail, renderTaskAssignedEmail } from "@/lib/email";
 import {
   assignmentEligibility,
   assignmentStatusLabel,
@@ -219,4 +219,24 @@ test("application queries use the Supabase builder or bound RPC arguments only",
     assert.doesNotMatch(text, /\$\{.*\}(?:'|")\s*(?:\)|;)/, `${file} must not interpolate values into SQL`);
     assert.doesNotMatch(text, /select\(`[^`]*\$\{/, `${file} must not interpolate column lists`);
   }
+});
+
+
+test("document review notifications preserve the exact rejection reason and safe approval greeting", () => {
+  const reason = "Identity Mismatch & Fraud Warning: <certificate> does not match.";
+  const rejected = renderDocumentRejectedEmail({ reason });
+  assert.equal(rejected.subject, "Action Required: Update on your Gamdir Application");
+  assert.ok(rejected.text.includes(`Reason: ${reason} You can log in to your dashboard`));
+  assert.match(rejected.html, /&lt;certificate&gt;/);
+
+  const approved = renderDocumentApprovedEmail({ workerName: "Ada <Worker>" });
+  assert.equal(approved.subject, "Congratulations! Your Gamdir Documents are Approved.");
+  assert.ok(approved.text.includes("Hi Ada <Worker>, your documents have been successfully verified."));
+  assert.match(approved.html, /Ada &lt;Worker&gt;/);
+
+  const action = source("app/admin/actions.ts");
+  const review = action.slice(action.indexOf("export async function reviewCertificate"), action.indexOf("export async function setAccountStatus"));
+  assert.ok(review.indexOf("await adminDb().rpc(\"review_gamdir_certificate\"") < review.indexOf("await sendGamdirEmail("));
+  assert.match(review, /relatedId: id/);
+  assert.match(source("supabase/migrations/202612050001_document_review_notifications.sql"), /document_rejected/);
 });

@@ -3,7 +3,7 @@ import "server-only";
 import { adminDb } from "@/lib/db";
 import { SITE_URL } from "@/lib/site";
 
-export type GamdirEmailKind = "task_assigned" | "task_reminder" | "account_banned";
+export type GamdirEmailKind = "task_assigned" | "task_reminder" | "account_banned" | "document_approved" | "document_rejected";
 export type GamdirEmailDelivery = "sent" | "failed" | "skipped";
 
 const FROM = "Gamdir <noreply@gamdir.com>";
@@ -69,6 +69,21 @@ export function renderAccountBannedEmail(): RenderedEmail {
   return { subject, html, text };
 }
 
+export function renderDocumentApprovedEmail(input: { workerName: string | null }): RenderedEmail {
+  const greeting = input.workerName ? `Hi ${input.workerName},` : "Hi,";
+  const subject = "Congratulations! Your Gamdir Documents are Approved.";
+  const text = `${greeting} your documents have been successfully verified. You can now log in to your Gamdir dashboard to take your 10-question assessment.`;
+  const html = shell("Your documents are approved", paragraph(`${greeting} your documents have been successfully verified. You can now log in to your Gamdir dashboard to take your 10-question assessment.`), { href: DASHBOARD_URL, label: "Open my dashboard" });
+  return { subject, html, text };
+}
+
+export function renderDocumentRejectedEmail(input: { reason: string }): RenderedEmail {
+  const subject = "Action Required: Update on your Gamdir Application";
+  const text = `Your Gamdir application was reviewed. Status: Rejected. Reason: ${input.reason} You can log in to your dashboard to re-upload corrected documents.`;
+  const html = shell("Action required: update your application", paragraph("Your Gamdir application was reviewed. Status: Rejected.") + `<div style="margin:16px 0;padding:16px;border-left:3px solid #fb7185;border-radius:8px;background:#1c1822;color:#f8d7df;white-space:pre-wrap;overflow-wrap:anywhere">${escapeHtml(input.reason)}</div>` + paragraph("You can log in to your dashboard to re-upload corrected documents."), { href: DASHBOARD_URL, label: "Open my dashboard" });
+  return { subject, html, text };
+}
+
 export function renderFraudCertificateBanEmail(input: { holderName: string; certificateId: string }): RenderedEmail {
   const subject = "URGENT: Account Suspended - Fraudulent Certificate Detected";
   const text = `Dear ${input.holderName},
@@ -97,9 +112,11 @@ The Gamdir Operations Team`;
   return { subject, html, text };
 }
 
-export function renderEmailForKind(kind: GamdirEmailKind, input: { workerName?: string | null; taskTitle?: string; dueDate?: string | null }): RenderedEmail {
+export function renderEmailForKind(kind: GamdirEmailKind, input: { workerName?: string | null; taskTitle?: string; dueDate?: string | null; reason?: string }): RenderedEmail {
   if (kind === "task_assigned") return renderTaskAssignedEmail({ workerName: input.workerName ?? null, taskTitle: input.taskTitle ?? "Assigned task", dueDate: input.dueDate ?? null });
   if (kind === "task_reminder") return renderReminderEmail({ workerName: input.workerName ?? null });
+  if (kind === "document_approved") return renderDocumentApprovedEmail({ workerName: input.workerName ?? null });
+  if (kind === "document_rejected") return renderDocumentRejectedEmail({ reason: input.reason ?? "Your submitted documents require correction." });
   return renderAccountBannedEmail();
 }
 
