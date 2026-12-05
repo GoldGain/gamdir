@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { resendCertificateDecision } from "@/app/admin/actions";
 import { requireAdmin } from "@/lib/admin";
 import { adminDb } from "@/lib/db";
 import { adminErrorCopy, adminUpdatedCopy } from "@/lib/admin-messages";
@@ -167,6 +168,10 @@ export default async function VerificationQueuePage({ searchParams }: { searchPa
                 <div className="flex items-center gap-3">
                   <span className="text-[10px] text-slate-500">{formatDateTime(item.reviewed_at)}</span>
                   <Badge tone={item.status === "approved" ? "green" : "red"}>{item.status}</Badge>
+                  <form action={resendCertificateDecision}>
+                    <input type="hidden" name="verification_id" value={item.id} />
+                    <button type="submit" className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-[#9ec6ff] transition hover:border-[#2ee6c8]/40 hover:text-white">Resend notification</button>
+                  </form>
                 </div>
               </li>
             ))}

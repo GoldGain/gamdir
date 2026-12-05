@@ -126,6 +126,32 @@ export async function reviewCertificate(formData: FormData) {
   redirect(`${DOCS}?updated=certificate${mailParam(delivery)}#documents`);
 }
 
+export async function resendCertificateDecision(formData: FormData) {
+  await adminIdentity();
+  const id = clean(formData, "verification_id", 80);
+  if (!id) redirect(`${DOCS}?error=invalid#documents`);
+
+  const { data: verification, error } = await adminDb().from("gamdir_verifications")
+    .select("id,user_id,status,reviewer_note")
+    .eq("id", id)
+    .in("status", ["approved", "rejected"])
+    .maybeSingle();
+  if (error || !verification) redirect(`${DOCS}?error=stale#documents`);
+
+  const contact = await accountContact(verification.user_id);
+  if (!contact.email) redirect(`${DOCS}?updated=certificate&mail=missing#documents`);
+  const delivery = await sendGamdirEmail({
+    to: contact.email,
+    userId: verification.user_id,
+    kind: verification.status === "approved" ? "document_approved" : "document_rejected",
+    relatedId: verification.id,
+    rendered: verification.status === "approved"
+      ? renderDocumentApprovedEmail({ workerName: contact.displayName })
+      : renderDocumentRejectedEmail({ reason: verification.reviewer_note ?? "Your submitted documents require correction." }),
+  });
+  redirect(`${DOCS}?updated=certificate${mailParam(delivery)}#documents`);
+}
+
 export async function setAccountStatus(formData: FormData) {
   const reviewerId = await adminIdentity();
   const id = clean(formData, "user_id", 80);
