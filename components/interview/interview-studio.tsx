@@ -2,7 +2,7 @@
 
 import { Room, RoomEvent, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatClock, type InterviewAnswer, type InterviewQuestion } from "@/lib/interview-policy";
+import { FINAL_QUESTION_PROMPT, formatClock, type InterviewAnswer, type InterviewQuestion } from "@/lib/interview-policy";
 
 type Phase = "idle" | "connecting" | "speaking" | "ready" | "recording" | "processing" | "feedback" | "complete" | "error";
 
@@ -91,6 +91,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const [error, setError] = useState("");
   const [voiceOn, setVoiceOn] = useState(true);
   const [micDenied, setMicDenied] = useState(false);
+  const [finale, setFinale] = useState(false);
 
   const roomRef = useRef<Room | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -110,10 +111,13 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const voiceOnRef = useRef(true);
   const questionRef = useRef<InterviewQuestion | null>(question);
   const indexRef = useRef(questionIndex);
+  const finaleRef = useRef(false);
+  const speakRef = useRef<(text: string, onDone: () => void) => void>(() => undefined);
 
   useEffect(() => { voiceOnRef.current = voiceOn; }, [voiceOn]);
   useEffect(() => { questionRef.current = question; }, [question]);
   useEffect(() => { indexRef.current = questionIndex; }, [questionIndex]);
+  useEffect(() => { finaleRef.current = finale; }, [finale]);
 
   const setPhaseSafe = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -215,6 +219,40 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     setMicDenied(false);
   }, [disconnect]);
 
+  const uploadFinalQuestion = useCallback(async (blob: Blob, durationMs: number) => {
+    const active = sessionRef.current;
+    if (!active) return;
+    setPhaseSafe("processing");
+    setError("");
+    setMessage("Transcribing your final question and preparing the answer…");
+    const form = new FormData();
+    form.append("audio", blob, `final-question.${blob.type.includes("ogg") ? "ogg" : blob.type.includes("mp4") ? "mp4" : "webm"}`);
+    form.append("duration_ms", String(Math.round(durationMs)));
+    try {
+      const response = await fetch(`/api/interview/${active.interviewId}/final-question`, { method: "POST", body: form, cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "The final question could not be processed.");
+      if (!mountedRef.current) return;
+      setFinale(false);
+      const finishSubmission = () => {
+        if (!mountedRef.current) return;
+        setMessage("Interview Complete. Submitting for Admin Review…");
+        setPhaseSafe("complete");
+        disconnect();
+      };
+      if (typeof data.answer === "string" && data.answer.trim()) {
+        setPhaseSafe("speaking");
+        setMessage("The interviewer is answering your final question…");
+        speakRef.current(data.answer, finishSubmission);
+      } else finishSubmission();
+    } catch (finalError) {
+      if (!mountedRef.current) return;
+      setError(finalError instanceof Error ? finalError.message : "The final question could not be processed.");
+      setPhaseSafe("error");
+      setMessage("");
+    }
+  }, [disconnect, setPhaseSafe]);
+
   const uploadAnswer = useCallback(async (blob: Blob, durationMs: number, index: number) => {
     const active = sessionRef.current;
     if (!active) return;
@@ -246,11 +284,21 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
         }].sort((a, b) => a.index - b.index));
       }
 
+      if (data.finalQuestionPrompt) {
+        setOverall({ score: data.overallScore === null ? null : Number(data.overallScore), recommendation: data.recommendation ?? null });
+        setFinale(true);
+        finaleRef.current = true;
+        setPhaseSafe("feedback");
+        setMessage("One final question — the interviewer will answer, then your interview will be submitted.");
+        feedbackTimerRef.current = window.setTimeout(() => {
+          if (!mountedRef.current) return;
+          askQuestionRef.current({ index: totalQuestions, text: FINAL_QUESTION_PROMPT }, totalQuestions);
+        }, 1800);
+        return;
+      }
+
       if (data.completed) {
-        if (mountedRef.current) {
-          setOverall({ score: data.overallScore === null ? null : Number(data.overallScore), recommendation: data.recommendation ?? null });
-          setMessage("Interview complete. Your recording and transcript are with the review team.");
-        }
+        if (mountedRef.current) setMessage("Interview Complete. Submitting for Admin Review…");
         setPhaseSafe("complete");
         disconnect();
         return;
@@ -313,7 +361,8 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
         setMessage("Ready when you are. Press Start answer and speak clearly.");
         return;
       }
-      void uploadAnswer(blob, durationMs, indexRef.current);
+      if (finaleRef.current) void uploadFinalQuestion(blob, durationMs);
+      else void uploadAnswer(blob, durationMs, indexRef.current);
     };
     recorder.start(250);
     setPhaseSafe("recording");
@@ -324,7 +373,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       if (mountedRef.current) setElapsedMs(elapsedRef.current);
       if (elapsedRef.current >= maxSeconds * 1000) stopRecording();
     }, 100);
-  }, [maxSeconds, setPhaseSafe, stopRecording, stopVisualizer, uploadAnswer, visualizer]);
+  }, [maxSeconds, setPhaseSafe, stopRecording, stopVisualizer, uploadAnswer, uploadFinalQuestion, visualizer]);
 
   const speak = useCallback((text: string, onDone: () => void) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window) || !voiceOnRef.current) {
@@ -344,7 +393,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickEnglishVoice();
     if (voice) utterance.voice = voice;
-    utterance.lang = voice?.lang || "en-US";
+    utterance.lang = "en-US";
     utterance.rate = 0.98;
     utterance.pitch = 1;
     utterance.volume = 1;
@@ -354,6 +403,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     // Safari occasionally drops onend when the tab loses focus.
     window.setTimeout(finish, Math.min(30_000, 3_000 + text.length * 90));
   }, []);
+  useEffect(() => { speakRef.current = speak; }, [speak]);
 
   const askQuestion = useCallback((next: InterviewQuestion, index: number) => {
     if (!mountedRef.current) return;
@@ -366,7 +416,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     setElapsedMs(0);
     elapsedRef.current = 0;
     setPhaseSafe("speaking");
-    setMessage(`Question ${index + 1} of ${totalQuestions}. Listen, then answer naturally.`);
+    setMessage(index >= totalQuestions ? "Final platform question. Listen, then ask one question naturally." : `Question ${index + 1} of ${totalQuestions}. Listen, then answer naturally.`);
     speak(next.text, () => {
       if (!mountedRef.current || phaseRef.current !== "speaking") return;
       startRecording();
@@ -589,7 +639,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
           <div className="mx-auto grid h-20 w-20 place-items-center rounded-full border border-[#2ee6c8]/40 bg-[#2ee6c8]/10 text-[#9dfff2] shadow-[0_0_50px_rgba(46,230,200,.25)]"><CheckIcon /></div>
           <p className="mt-6 font-mono text-[10px] uppercase tracking-[.22em] text-[#7edfcf]">Interview submitted</p>
           <h2 className="mt-3 text-3xl font-semibold tracking-[-.04em]">Thank you — that is the conversation complete.</h2>
-          <p className="mt-4 text-sm leading-7 text-slate-300">All five answers are saved. An administrator will review your transcript, evaluation and audio. Task access unlocks automatically once the interview is approved.</p>
+          <p className="mt-4 text-sm leading-7 text-slate-300">Your five answers and final platform question are saved. An administrator will review your transcript and evaluation. Task access unlocks automatically once the interview is approved.</p>
           {overall && (
             <div className="mx-auto mt-8 grid max-w-md gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">Overall score</p><p className="mt-2 font-mono text-4xl font-semibold text-white">{overall.score ?? "—"}<span className="text-base text-slate-500">/100</span></p></div>
@@ -614,7 +664,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="font-mono text-[9px] uppercase tracking-[.2em] text-[#7edfcf]">Live interview · Attempt {session?.attemptNumber ?? resume?.attemptNumber ?? 1}</p>
-              <p className="mt-1 text-xs text-slate-400">Question {Math.min(questionIndex + 1, totalQuestions)} of {totalQuestions}</p>
+              <p className="mt-1 text-xs text-slate-400">{finale ? "Final platform question" : `Question ${Math.min(questionIndex + 1, totalQuestions)} of ${totalQuestions}`}</p>
             </div>
             <div className="flex items-center gap-2">
               <button type="button" onClick={toggleVoice} aria-pressed={voiceOn} className={`rounded-full border px-3 py-1.5 text-[10px] font-medium transition ${voiceOn ? "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.07] text-[#9dfff2]" : "border-white/10 text-slate-500"}`}>Interviewer voice {voiceOn ? "on" : "off"}</button>
@@ -627,14 +677,14 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
           <div className="mt-7 grid gap-6 lg:grid-cols-[1fr_320px] lg:items-stretch">
             <div className="flex flex-col rounded-2xl border border-white/[.08] bg-[#0a1520]/80 p-5 sm:p-6">
               <div className="flex items-center justify-between gap-3">
-                <span className="rounded-full border border-[#7edfcf]/25 bg-[#2ee6c8]/[.07] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[.16em] text-[#9dfff2]">Question {String(questionIndex + 1).padStart(2, "0")}</span>
+                <span className="rounded-full border border-[#7edfcf]/25 bg-[#2ee6c8]/[.07] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[.16em] text-[#9dfff2]">{finale ? "Final question" : `Question ${String(questionIndex + 1).padStart(2, "0")}`}</span>
                 <button type="button" onClick={replayQuestion} disabled={phase === "recording" || phase === "processing"} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 px-3 py-1.5 text-[10px] text-slate-300 transition hover:border-white/25 hover:text-white disabled:opacity-40">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" /></svg>
                   Replay
                 </button>
               </div>
               <p className="mt-5 text-[22px] font-medium leading-9 tracking-[-.02em] text-white sm:text-[26px]" aria-live="polite">{question?.text ?? "Preparing your question…"}</p>
-              <p className="mt-4 text-[11px] leading-5 text-slate-500">Answer in 30–45 seconds. Speak naturally; there is no need to rush.</p>
+              <p className="mt-4 text-[11px] leading-5 text-slate-500">{finale ? "You have one chance to ask a platform question. After the answer, the interview submits immediately." : "Answer in 30–45 seconds. Speak naturally; there is no need to rush."}</p>
 
               {lastFeedback && (
                 <div className="gd-rise mt-6 rounded-xl border border-[#2ee6c8]/20 bg-[#2ee6c8]/[.04] p-4">
@@ -648,7 +698,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                 <div className="flex flex-wrap items-center gap-3">
                   {phase === "recording" ? (
                     <button type="button" onClick={stopRecording} disabled={!canSubmit} className="inline-flex items-center gap-2 rounded-full bg-[#fb7185] px-6 py-3 text-sm font-semibold text-[#2a0608] transition hover:bg-[#ffa3b3] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-slate-500">
-                      <span className="h-2 w-2 rounded-sm bg-current" /> {canSubmit ? "Submit answer" : `Keep speaking · ${Math.max(0, Math.ceil(minSeconds - elapsedMs / 1000))}s`}
+                      <span className="h-2 w-2 rounded-sm bg-current" /> {canSubmit ? (finale ? "Submit question" : "Submit answer") : `Keep speaking · ${Math.max(0, Math.ceil(minSeconds - elapsedMs / 1000))}s`}
                     </button>
                   ) : phase === "ready" ? (
                     <button type="button" onClick={startRecording} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]"><MicIcon className="h-4 w-4" /> Start answer</button>
@@ -684,12 +734,12 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                   <div key={index} ref={(node) => { barRefs.current[index] = node; }} className={`h-14 w-1 origin-center rounded-full transition-colors ${phase === "recording" ? "bg-gradient-to-t from-[#fb7185] to-[#ffc7d3]" : phase === "speaking" ? "bg-gradient-to-t from-[#7c5cff] to-[#d6c4ff]" : "bg-gradient-to-t from-[#0f9f92] to-[#7bf8e7]"}`} style={{ transform: "scaleY(0.18)", opacity: 0.85 }} />
                 ))}
               </div>
-              <p className="mt-2 text-center text-[10px] leading-5 text-slate-500">{phase === "recording" ? "Your microphone is live. Finish early with Submit answer." : phase === "speaking" ? "Listen to the question — recording starts automatically." : phase === "processing" ? "Groq Whisper is transcribing, then DeepSeek evaluates." : "Stay on this tab until the interview is submitted."}</p>
+              <p className="mt-2 text-center text-[10px] leading-5 text-slate-500">{phase === "recording" ? (finale ? "Your final question is being recorded. Finish early with Submit question." : "Your microphone is live. Finish early with Submit answer.") : phase === "speaking" ? "Listen to the question — recording starts automatically." : phase === "processing" ? "Securely transcribing and preparing the final response." : "Stay on this tab until the interview is submitted."}</p>
             </div>
           </div>
         </div>
       </section>
-      <p className="text-center text-[10px] text-slate-600">Answers are transcribed by Whisper and evaluated by DeepSeek. An administrator makes the final decision.</p>
+      <p className="text-center text-[10px] text-slate-500">Voice interviews are securely processed and reviewed by our operations team. All decisions are final.</p>
     </div>
   );
 }

@@ -175,7 +175,7 @@ Score the answer out of 100 using this rubric:
 - Domain judgment (0-25): does it show sound judgment about annotation quality, ambiguity and correction?
 - Professionalism and reliability (0-25): does it show ownership, coachability and dependable work habits?
 
-Be fair but rigorous. 70+ means clear, relevant and credible. Score below 40 for an empty, off-topic, evasive or abusive answer.
+Be fair but rigorous. 40+ means clear enough for recommended administrative review. Score below 40 for an empty, off-topic, evasive or abusive answer.
 
 Feedback: one encouraging but specific sentence addressed to the candidate, under 30 words. Do not include the numeric score.
 
@@ -205,6 +205,22 @@ ${isFinal
     : "Answer recorded.";
   const nextQuestion = isFinal ? null : cleanQuestion(parsed.nextQuestion, fallbackQuestion ?? FALLBACK_QUESTIONS[1]);
   return { score, feedback, nextQuestion, fallback: false };
+}
+
+const FINAL_QUESTION_SYSTEM_PROMPT = `You are the Gamdir AI Interviewer. The user is asking you a final question. Answer politely and briefly (1-2 sentences) using ONLY these facts:
+
+1. Gamdir is an AI data annotation and evaluation platform.
+2. Payouts are processed weekly on Wednesdays. Withdrawal requests must be submitted by Tuesday at 11:59 PM EAT.
+3. Payments are sent via Airtm, Bank Transfer, or Wise. The minimum withdrawal is $5.00.
+4. Gamdir does not charge any entry fees or referral fees.
+5. If you don't know the answer, say: 'I don't have that information right now, but our support team will be happy to help you at support@gamdir.com.'
+   Keep the answer short, professional, and helpful.`;
+
+export async function answerFinalQuestion(transcript: string): Promise<string> {
+  const safeTranscript = sanitizeTranscript(transcript);
+  const parsed = await callDeepSeek(FINAL_QUESTION_SYSTEM_PROMPT, `User's final question: ${safeTranscript}\nReturn {"answer":"..."}.`, 0.2, 220);
+  const answer = typeof parsed?.answer === "string" ? parsed.answer.replace(/\s+/g, " ").trim().slice(0, 600) : "";
+  return answer || "I don't have that information right now, but our support team will be happy to help you at support@gamdir.com.";
 }
 
 export function interviewSummary(overallScore: number, fallbackCount: number) {

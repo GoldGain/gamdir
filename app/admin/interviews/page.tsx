@@ -17,7 +17,7 @@ const errorCopy: Record<string, string> = {
   review: "The interview decision could not be saved. No onboarding stage was changed.",
 };
 
-const COLUMNS = "id,user_id,status,attempt_number,questions,answers,current_index,overall_score,recommendation,summary,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
+const COLUMNS = "id,user_id,status,attempt_number,questions,answers,current_index,overall_score,recommendation,summary,final_question,final_transcript,final_answer,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
 
 function scoreTone(score: number | null) {
   if (score === null) return "neutral" as const;
@@ -121,6 +121,13 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
                       {answer.fallback && <Badge tone="neutral">Fallback evaluation</Badge>}
                     </div>
                   </div>)}
+                  {interview.final_transcript && <div className="rounded-xl border border-[#7edfcf]/20 bg-[#2ee6c8]/[.04] p-4">
+                    <p className="text-xs font-medium text-[#8bf1e2]">Final platform question</p>
+                    <p className="mt-2 text-xs leading-5 text-slate-300">{interview.final_question ?? "Before we conclude, do you have one final question for me about the Gamdir platform?"}</p>
+                    <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-white">{interview.final_transcript}</p>
+                    {interview.final_answer && <p className="mt-2 text-[11px] leading-5 text-slate-400"><span className="text-slate-300">AI response: </span>{interview.final_answer}</p>}
+                    <p className="mt-3 text-[11px] text-slate-500">Final-question audio follows the same 24-hour post-decision retention policy.</p>
+                  </div>}
                 </div>
 
                 <aside className="space-y-3">

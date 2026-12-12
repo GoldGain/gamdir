@@ -3,7 +3,7 @@ import "server-only";
 import { adminDb } from "@/lib/db";
 import type { InterviewAnswer, InterviewQuestion, InterviewRecord, InterviewStatus } from "@/lib/interview-policy";
 
-const COLUMNS = "id,user_id,status,attempt_number,room_name,questions,answers,current_index,overall_score,recommendation,summary,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
+const COLUMNS = "id,user_id,status,attempt_number,room_name,questions,answers,current_index,overall_score,recommendation,summary,final_question,final_transcript,final_answer,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
 
 function questions(value: unknown): InterviewQuestion[] {
   if (!Array.isArray(value)) return [];
@@ -55,6 +55,9 @@ export function normalizeInterview(row: Record<string, unknown>): InterviewRecor
     overall_score: row.overall_score === null || row.overall_score === undefined ? null : Number(row.overall_score),
     recommendation,
     summary: typeof row.summary === "string" ? row.summary : null,
+    final_question: typeof row.final_question === "string" ? row.final_question : null,
+    final_transcript: typeof row.final_transcript === "string" ? row.final_transcript : null,
+    final_answer: typeof row.final_answer === "string" ? row.final_answer : null,
     started_at: String(row.started_at ?? ""),
     last_activity_at: String(row.last_activity_at ?? row.started_at ?? ""),
     completed_at: typeof row.completed_at === "string" ? row.completed_at : null,

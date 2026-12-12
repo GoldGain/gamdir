@@ -1,12 +1,13 @@
 export const INTERVIEW_QUESTION_COUNT = 5;
 export const INTERVIEW_MAX_ANSWER_SECONDS = 45;
 export const INTERVIEW_MIN_ANSWER_SECONDS = 8;
-export const INTERVIEW_PASS_SCORE = 70;
+export const INTERVIEW_PASS_SCORE = 40;
 export const INTERVIEW_MAX_ATTEMPTS_PER_DAY = 5;
 export const INTERVIEW_STALE_AFTER_MS = 2 * 60 * 60 * 1000;
 export const INTERVIEW_MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 
 export type InterviewStatus = "in_progress" | "pending_review" | "approved" | "rejected" | "expired";
+export const FINAL_QUESTION_PROMPT = "Thank you for your answers. Before we conclude, do you have one final question for me about the Gamdir platform?";
 
 export type InterviewQuestion = { index: number; text: string; created_at?: string };
 
@@ -34,6 +35,9 @@ export type InterviewRecord = {
   overall_score: number | null;
   recommendation: "approve" | "reject" | null;
   summary: string | null;
+  final_question: string | null;
+  final_transcript: string | null;
+  final_answer: string | null;
   started_at: string;
   last_activity_at: string;
   completed_at: string | null;

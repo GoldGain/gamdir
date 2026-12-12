@@ -23,13 +23,14 @@ import {
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const migration = source("supabase/migrations/202612120001_ai_voice_interview.sql");
+const finaleMigration = source("supabase/migrations/202612120005_interview_finale_audio_retention.sql");
 
-test("voice interview policy fixes five questions, a 45-second answer window and a 70/100 pass bar", () => {
+test("voice interview policy fixes five questions, a 45-second answer window and a 40/100 pass bar", () => {
   assert.equal(INTERVIEW_QUESTION_COUNT, 5);
   assert.equal(INTERVIEW_MAX_ANSWER_SECONDS, 45);
   assert.equal(answerWindowMs(), 45_000);
   assert.equal(minimumAnswerMs(), 8_000);
-  assert.equal(INTERVIEW_PASS_SCORE, 70);
+  assert.equal(INTERVIEW_PASS_SCORE, 40);
   assert.equal(INTERVIEW_MAX_AUDIO_BYTES, 15 * 1024 * 1024);
   assert.equal(canSubmitAnswer(4_000, true), false);
   assert.equal(canSubmitAnswer(10_000, false), false);
@@ -42,12 +43,12 @@ test("DeepSeek scores aggregate, recommend approval and map to readable bands", 
   assert.equal(overallInterviewScore([]), 0);
   assert.equal(overallInterviewScore([80, 75, 90, 65, 100]), 82);
   assert.equal(overallInterviewScore([70, Number.NaN]), 35);
-  assert.equal(recommendationFor(69.9), "reject");
-  assert.equal(recommendationFor(70), "approve");
+  assert.equal(recommendationFor(39.9), "reject");
+  assert.equal(recommendationFor(40), "approve");
   assert.equal(scoreBand(null).label, "Awaiting score");
   assert.equal(scoreBand(88).label, "Excellent");
-  assert.equal(scoreBand(72).label, "Meets the bar");
-  assert.equal(scoreBand(60).label, "Needs review");
+  assert.equal(scoreBand(42).label, "Meets the bar");
+  assert.equal(scoreBand(55).label, "Meets the bar");
   assert.equal(scoreBand(20).label, "Below the bar");
   assert.equal(interviewApproved("approved"), true);
   assert.equal(interviewApproved("pending_review"), false);
@@ -106,4 +107,19 @@ test("the interview is the first gate, documents follow approval, and only a qua
   assert.match(source("app/admin/interviews/page.tsx"), /reviewVoiceInterview/);
   assert.match(source("app/admin/interviews/page.tsx"), /unlock documents/);
   assert.match(source("components/admin/admin-shell.tsx"), /"\/admin\/interviews": "Voice Interviews"/);
+});
+
+
+test("finale is a one-question server-enforced state and audio is retained only 24 hours after review", () => {
+  assert.match(finaleMigration, /current_index=5/);
+  assert.match(finaleMigration, /final_transcript/);
+  assert.match(finaleMigration, /final_question_already_submitted/);
+  assert.match(finaleMigration, /v_score\s*>=\s*40/);
+  assert.match(finaleMigration, /audio_delete_after=.*24 hours/);
+  assert.match(source("app/api/interview/[interviewId]/final-question/route.ts"), /gamdir_interview_final_context/);
+  assert.match(source("app/api/interview/[interviewId]/final-question/route.ts"), /gamdir_interview_complete_final/);
+  assert.match(source("app/api/cron/interview-audio-cleanup/route.ts"), /audio_deleted_at/);
+  assert.match(source("components/interview/interview-studio.tsx"), /utterance\.lang = "en-US"/);
+  assert.match(source("components/interview/interview-studio.tsx"), /Voice interviews are securely processed and reviewed by our operations team\. All decisions are final\./);
+  assert.match(source("components/interview/interview-studio.tsx"), /finaleRef/);
 });
