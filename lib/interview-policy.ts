@@ -8,6 +8,7 @@ export const INTERVIEW_MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 
 export type InterviewStatus = "in_progress" | "pending_review" | "approved" | "rejected" | "expired";
 export const FINAL_QUESTION_PROMPT = "Thank you for your answers. Before we conclude, do you have one final question for me about the Gamdir platform?";
+export const FINAL_COMPLETION_MESSAGE = "Thank you. Your interview is complete. An administrator will review your answers shortly. Have a great day.";
 
 export type InterviewQuestion = { index: number; text: string; created_at?: string };
 

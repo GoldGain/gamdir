@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { adminDb } from "@/lib/db";
 import { evaluateAnswer, type InterviewTurn } from "@/lib/interview-ai";
 import {
+  FINAL_QUESTION_PROMPT,
   INTERVIEW_MAX_AUDIO_BYTES,
   clampAnswerDuration,
   normalizeAudioType,
@@ -146,7 +147,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ int
     score: evaluation.score,
     feedback: evaluation.feedback,
     fallback: evaluation.fallback,
-    nextQuestion: completed ? null : evaluation.nextQuestion,
+    finalQuestionPrompt: !completed && row?.next_index === 5 ? FINAL_QUESTION_PROMPT : null,
+    nextQuestion: completed || row?.next_index === 5 ? null : evaluation.nextQuestion,
     overallScore: row?.overall_score ?? null,
     recommendation: row?.recommendation ?? null,
   }, 200);

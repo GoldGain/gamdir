@@ -2,7 +2,7 @@
 
 import { Room, RoomEvent, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FINAL_QUESTION_PROMPT, formatClock, type InterviewAnswer, type InterviewQuestion } from "@/lib/interview-policy";
+import { FINAL_COMPLETION_MESSAGE, FINAL_QUESTION_PROMPT, formatClock, type InterviewAnswer, type InterviewQuestion } from "@/lib/interview-policy";
 
 type Phase = "idle" | "connecting" | "speaking" | "ready" | "recording" | "processing" | "feedback" | "complete" | "error";
 
@@ -233,18 +233,18 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "The final question could not be processed.");
       if (!mountedRef.current) return;
-      setFinale(false);
       const finishSubmission = () => {
         if (!mountedRef.current) return;
         setMessage("Interview Complete. Submitting for Admin Review…");
+        setFinale(false);
         setPhaseSafe("complete");
         disconnect();
       };
       if (typeof data.answer === "string" && data.answer.trim()) {
         setPhaseSafe("speaking");
         setMessage("The interviewer is answering your final question…");
-        speakRef.current(data.answer, finishSubmission);
-      } else finishSubmission();
+        speakRef.current(data.answer, () => speakRef.current(FINAL_COMPLETION_MESSAGE, finishSubmission));
+      } else speakRef.current(FINAL_COMPLETION_MESSAGE, finishSubmission);
     } catch (finalError) {
       if (!mountedRef.current) return;
       setError(finalError instanceof Error ? finalError.message : "The final question could not be processed.");
@@ -284,7 +284,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
         }].sort((a, b) => a.index - b.index));
       }
 
-      if (data.finalQuestionPrompt) {
+      if (data.finalQuestionPrompt || Number(data.nextIndex) >= totalQuestions) {
         setOverall({ score: data.overallScore === null ? null : Number(data.overallScore), recommendation: data.recommendation ?? null });
         setFinale(true);
         finaleRef.current = true;
@@ -292,7 +292,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
         setMessage("One final question — the interviewer will answer, then your interview will be submitted.");
         feedbackTimerRef.current = window.setTimeout(() => {
           if (!mountedRef.current) return;
-          askQuestionRef.current({ index: totalQuestions, text: FINAL_QUESTION_PROMPT }, totalQuestions);
+          askQuestionRef.current({ index: totalQuestions, text: typeof data.finalQuestionPrompt === "string" ? data.finalQuestionPrompt : FINAL_QUESTION_PROMPT }, totalQuestions);
         }, 1800);
         return;
       }
@@ -646,9 +646,8 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
               <div className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">AI recommendation</p><p className={`mt-3 text-lg font-semibold capitalize ${overall.recommendation === "approve" ? "text-[#8de7d9]" : "text-amber-200"}`}>{overall.recommendation ?? "Pending"}</p><p className="mt-1 text-[10px] text-slate-500">Final decision by a reviewer</p></div>
             </div>
           )}
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <a href="/dashboard/interview" className="rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Check review status</a>
-            <a href="/dashboard" className="rounded-full border border-white/12 px-6 py-3 text-sm text-slate-300 transition hover:text-white">Back to dashboard</a>
+          <div className="mt-8 flex justify-center">
+            <a href="/dashboard" className="rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Finish Interview</a>
           </div>
           <p className="mt-6 text-[10px] text-slate-600">Keep this page open if you want to see the submission status refresh.</p>
         </div>
@@ -702,7 +701,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                     </button>
                   ) : phase === "ready" ? (
                     <button type="button" onClick={startRecording} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]"><MicIcon className="h-4 w-4" /> Start answer</button>
-                  ) : phase === "error" ? (
+                  ) : phase === "error" && !finale ? (
                     <button type="button" onClick={handleRetry} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Try again</button>
                   ) : (
                     <span className="inline-flex items-center gap-2 rounded-full border border-white/10 px-5 py-3 text-xs text-slate-500">

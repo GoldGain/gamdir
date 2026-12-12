@@ -6,6 +6,8 @@ import {
   INTERVIEW_MAX_AUDIO_BYTES,
   INTERVIEW_PASS_SCORE,
   INTERVIEW_QUESTION_COUNT,
+  FINAL_COMPLETION_MESSAGE,
+  FINAL_QUESTION_PROMPT,
   answerWindowMs,
   canSubmitAnswer,
   clampAnswerDuration,
@@ -122,6 +124,12 @@ test("finale is a one-question server-enforced state and audio is retained only 
   assert.match(source("components/interview/interview-studio.tsx"), /utterance\.lang = "en-US"/);
   assert.match(source("components/interview/interview-studio.tsx"), /Voice interviews are securely processed and reviewed by the Gamdir operations team\. All recordings are private, confidential, and reviewed by an authorized administrator\./);
   assert.match(source("components/interview/interview-studio.tsx"), /finaleRef/);
+  assert.equal(FINAL_QUESTION_PROMPT, "Thank you for your answers. Before we conclude, do you have one final question for me about the Gamdir platform?");
+  assert.equal(FINAL_COMPLETION_MESSAGE, "Thank you. Your interview is complete. An administrator will review your answers shortly. Have a great day.");
+  assert.match(source("app/api/interview/[interviewId]/answer/route.ts"), /finalQuestionPrompt: !completed && row\?\.next_index === 5/);
+  assert.match(source("components/interview/interview-studio.tsx"), /data\.finalQuestionPrompt \|\| Number\(data\.nextIndex\) >= totalQuestions/);
+  assert.match(source("components/interview/interview-studio.tsx"), /FINAL_COMPLETION_MESSAGE/);
+  assert.doesNotMatch(source("components/interview/interview-studio.tsx"), /setFinale\(false\);\s*const finishSubmission/);
 });
 
 test("public and worker-facing interview UI contains no vendor names", () => {
