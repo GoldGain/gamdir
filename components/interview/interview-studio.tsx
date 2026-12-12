@@ -668,7 +668,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
             </div>
             <div className="flex items-center gap-2">
               <button type="button" onClick={toggleVoice} aria-pressed={voiceOn} className={`rounded-full border px-3 py-1.5 text-[10px] font-medium transition ${voiceOn ? "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.07] text-[#9dfff2]" : "border-white/10 text-slate-500"}`}>Interviewer voice {voiceOn ? "on" : "off"}</button>
-              <span className="flex items-center gap-1.5 rounded-full border border-[#2ee6c8]/20 bg-[#2ee6c8]/[.05] px-3 py-1.5 text-[10px] text-[#8de7d9]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> LiveKit room</span>
+              <span className="flex items-center gap-1.5 rounded-full border border-[#2ee6c8]/20 bg-[#2ee6c8]/[.05] px-3 py-1.5 text-[10px] text-[#8de7d9]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Secure private room</span>
             </div>
           </div>
 
@@ -739,7 +739,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
           </div>
         </div>
       </section>
-      <p className="text-center text-[10px] text-slate-500">Voice interviews are securely processed and reviewed by our operations team. All decisions are final.</p>
+      <p className="text-center text-[10px] text-slate-500">Voice interviews are securely processed and reviewed by the Gamdir operations team. All recordings are private, confidential, and reviewed by an authorized administrator.</p>
     </div>
   );
 }

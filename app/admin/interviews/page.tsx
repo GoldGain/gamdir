@@ -58,7 +58,7 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
   const unavailable = Boolean(pending.error || decided.error || approvedCount.error || accounts.error || verifications.error);
 
   return <div className="space-y-8">
-    <PageHeader eyebrow="Operations / Onboarding" title="Voice Interviews" description="Listen to each AI voice interview, read the full transcript and DeepSeek evaluation, then approve document upload or reject with a reason the applicant will see." />
+    <PageHeader eyebrow="Operations / Onboarding" title="Voice Interviews" description="Listen to each AI voice interview, read the full transcript and evaluation, then approve document upload or reject with a reason the applicant will see." />
 
     {params.error && <AdminNotice error message={errorCopy[params.error] ?? "The interview decision failed."} />}
     {params.updated && <AdminNotice error={false} message={params.updated === "approved" ? "Interview approved. Document upload is now unlocked for the applicant." : "Interview rejected. The applicant will see your reason and can retake it."} />}
@@ -67,7 +67,7 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
     <section aria-label="Voice interview metrics" className="grid gap-3 sm:grid-cols-3">
       <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Awaiting review</p><p className="mt-2 font-mono text-2xl text-white">{pending.error ? "—" : pendingRecords.length}</p><p className="mt-2 text-[11px] text-slate-500">Completed five-question interviews</p></Card>
       <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Approved all-time</p><p className="mt-2 font-mono text-2xl text-white">{approvedCount.error ? "—" : approvedCount.count ?? 0}</p><p className="mt-2 text-[11px] text-slate-500">Applicants with interview-gated access</p></Card>
-      <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Questions per interview</p><p className="mt-2 font-mono text-2xl text-white">5</p><p className="mt-2 text-[11px] text-slate-500">Generated and scored by DeepSeek · transcribed by Whisper</p></Card>
+      <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Questions per interview</p><p className="mt-2 font-mono text-2xl text-white">5</p><p className="mt-2 text-[11px] text-slate-500">Generated, scored and securely transcribed</p></Card>
     </section>
 
     <section>
@@ -93,7 +93,7 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
                   </div>
                   <div className="flex items-center gap-4">
                     <div className="text-right">
-                      <p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">DeepSeek score</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Interview score</p>
                       <p className="mt-1 font-mono text-3xl text-white">{interview.overall_score === null ? "—" : Math.round(interview.overall_score)}<span className="text-sm text-slate-500">/100</span></p>
                     </div>
                     <Badge tone={scoreTone(interview.overall_score)}>{interview.recommendation === "approve" ? "AI recommends approve" : interview.recommendation === "reject" ? "AI recommends reject" : "No AI recommendation"}</Badge>

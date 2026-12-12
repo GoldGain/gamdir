@@ -193,7 +193,7 @@ export default async function InterviewPage() {
 
         <div className="mt-7"><Journey active={activeStep} /></div>
 
-        {!serviceReady && <p role="status" className="mt-6 rounded-2xl border border-amber-200/20 bg-amber-200/[.05] px-5 py-4 text-sm leading-6 text-amber-50">The live voice service is not configured in this environment yet. Your interview cannot start until the LiveKit and transcription credentials are added. Nothing has been lost.</p>}
+        {!serviceReady && <p role="status" className="mt-6 rounded-2xl border border-amber-200/20 bg-amber-200/[.05] px-5 py-4 text-sm leading-6 text-amber-50">The interview service is temporarily unavailable in this environment. Nothing has been lost.</p>}
 
         <div className="mt-6 space-y-5">
           {(activeStatus === "pending_review" || activeStatus === "rejected" || activeStatus === "expired") && record && (
@@ -225,7 +225,7 @@ export default async function InterviewPage() {
           )}
         </div>
 
-        <p className="mt-8 text-center text-[10px] leading-5 text-slate-600">Voice answers are recorded through LiveKit, transcribed with Whisper on Groq, and evaluated with DeepSeek. Recordings are private to authorised reviewers. An administrator makes the final decision.</p>
+        <p className="mt-8 text-center text-[10px] leading-5 text-slate-600">Voice interviews are securely processed and reviewed by the Gamdir operations team. All recordings are private, confidential, and reviewed by an authorized administrator.</p>
       </div>
     </main>
   );

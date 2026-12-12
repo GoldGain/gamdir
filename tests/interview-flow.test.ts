@@ -39,7 +39,7 @@ test("voice interview policy fixes five questions, a 45-second answer window and
   assert.equal(clampAnswerDuration(999_999), 50_000);
 });
 
-test("DeepSeek scores aggregate, recommend approval and map to readable bands", () => {
+test("AI scores aggregate, recommend approval and map to readable bands", () => {
   assert.equal(overallInterviewScore([]), 0);
   assert.equal(overallInterviewScore([80, 75, 90, 65, 100]), 82);
   assert.equal(overallInterviewScore([70, Number.NaN]), 35);
@@ -120,6 +120,16 @@ test("finale is a one-question server-enforced state and audio is retained only 
   assert.match(source("app/api/interview/[interviewId]/final-question/route.ts"), /gamdir_interview_complete_final/);
   assert.match(source("app/api/cron/interview-audio-cleanup/route.ts"), /audio_deleted_at/);
   assert.match(source("components/interview/interview-studio.tsx"), /utterance\.lang = "en-US"/);
-  assert.match(source("components/interview/interview-studio.tsx"), /Voice interviews are securely processed and reviewed by our operations team\. All decisions are final\./);
+  assert.match(source("components/interview/interview-studio.tsx"), /Voice interviews are securely processed and reviewed by the Gamdir operations team\. All recordings are private, confidential, and reviewed by an authorized administrator\./);
   assert.match(source("components/interview/interview-studio.tsx"), /finaleRef/);
+});
+
+test("public and worker-facing interview UI contains no vendor names", () => {
+  const uiSources = [
+    source("app/dashboard/interview/page.tsx"),
+    source("components/interview/interview-studio.tsx"),
+    source("app/admin/interviews/page.tsx"),
+  ].join("\n");
+  assert.doesNotMatch(uiSources, /LiveKit|Groq|DeepSeek|Whisper/);
+  assert.match(source("app/dashboard/interview/page.tsx"), /Voice interviews are securely processed and reviewed by the Gamdir operations team\. All recordings are private, confidential, and reviewed by an authorized administrator\./);
 });
