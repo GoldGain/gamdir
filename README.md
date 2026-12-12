@@ -8,7 +8,13 @@ Account creation and all qualification steps are free. There is no access fee. Q
 
 The app uses its custom `gamdir_accounts` store, not Supabase Auth. Auth messages are sent server-to-server through Resend from `Gamdir <noreply@gamdir.com>` with dark/teal Gamdir branding. No Supabase Auth default email flow is used. Rate-limited confirmation resend and password-reset forms are available at `/resend-confirmation` and `/forgot-password`.
 
-After login workers can browse the task marketplace. To open a brief, they must submit a certificate provider, certificate ID, certificate PDF/image, and resume PDF for admin approval. Every provider, including Certalyx, then takes a ten-question multiple-choice assessment. A score of at least 8/10 is automatically approved and immediately unlocks eligible tasks once documents are approved. A score below 8/10 shows Failed and starts a 24-hour retake cooldown. The challenge is randomized, expires after 45 minutes and is bound to the current approved documents. The Certalyx public API supplies a registry signal only and never skips document review or the assessment. The server rechecks the active account and current qualification when opening task details. Private uploads are limited to 2 MiB per file and available only to authorized administrators.
+After login workers can browse the task marketplace. To open a brief, they must submit a certificate provider, certificate ID, certificate PDF/image, and resume PDF for admin approval. Every provider, including Certalyx, then takes a ten-question multiple-choice assessment. A score of at least 8/10 is automatically approved and redirects straight to the AI voice interview; eligible tasks unlock only after an administrator approves that interview (grandfathered and explicitly exempt accounts keep the access they already had). A score below 8/10 shows Failed and starts a 24-hour retake cooldown. The challenge is randomized, expires after 45 minutes and is bound to the current approved documents. The Certalyx public API supplies a registry signal only and never skips document review or the assessment. The server rechecks the active account and current qualification when opening task details. Private uploads are limited to 2 MiB per file and available only to authorized administrators.
+
+## AI voice interview
+
+After the written assessment passes, `/dashboard/interview` is a hard gate before task access. The page opens a private LiveKit room, DeepSeek writes five sequential questions, and the browser speaks each one with `window.speechSynthesis`. The applicant answers aloud; LiveKit captures the microphone track, MediaRecorder records up to 45 seconds, and the clip is posted to `/api/interview/[interviewId]/answer`. The backend stores the clip in the private `gamdir-interview-recordings` bucket, transcribes it with Groq `whisper-large-v3`, and sends the transcript plus prior turns to DeepSeek for a 0–100 evaluation and the next question. The fifth answer finalises the attempt as `pending_review` with the average score and an AI recommendation.
+
+Administrators review everything in the **Voice Interviews** tab (`/admin/interviews`): applicant name and email, per-question transcript and evaluator feedback, an inline audio player streamed through an admin-only route, the overall score and the AI summary. Approve unlocks task access immediately; Reject stores a reason that the applicant sees and can retake. Audio objects are private and validated against the interview owner's storage prefix. Abandoned tabs expire after two hours; a profile can have at most one open interview and five attempts per day. The database objects live in [`supabase/migrations/202612120001_ai_voice_interview.sql`](./supabase/migrations/202612120001_ai_voice_interview.sql).
 
 ## Assessment key
 
@@ -37,7 +43,7 @@ The library is seeded with eight fully specified demonstration tickets (three im
 
 ## Environment
 
-Vercel must provide `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GAMDIR_SESSION_SECRET`, `GAMDIR_ASSESSMENT_KEYSET`, `GAMDIR_PAYOUT_ENCRYPTION_KEY`, and `RESEND_API_KEY`. Preserve the payout key across releases to retain access to saved encrypted destinations. Keep every value private and out of source control, browser bundles, and logs. Production sessions require the configured HMAC secret, HttpOnly cookies, a 30-day expiry, and a database session-version check. Resetting a password invalidates all prior sessions.
+Vercel must provide `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GAMDIR_SESSION_SECRET`, `GAMDIR_ASSESSMENT_KEYSET`, `GAMDIR_PAYOUT_ENCRYPTION_KEY`, `RESEND_API_KEY`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `DEEPSEEK_API_KEY`, and `GROQ_API_KEY`. Optional overrides are `DEEPSEEK_MODEL` (default `deepseek-chat`), `DEEPSEEK_API_URL`, and `GROQ_TRANSCRIPTION_MODEL` (default `whisper-large-v3`). Without the LiveKit or Groq values the interview page fails closed and explains that the service is not configured. Preserve the payout key across releases to retain access to saved encrypted destinations. Keep every value private and out of source control, browser bundles, and logs. Production sessions require the configured HMAC secret, HttpOnly cookies, a 30-day expiry, and a database session-version check. Resetting a password invalidates all prior sessions.
 
 ## Development and testing
 
@@ -48,7 +54,7 @@ npm run test
 npm run build
 ```
 
-Tests cover the 27-item multiple-choice bank, challenge variation, the 8/10 threshold, fail-closed grading with a test-only key, private documents, qualification rules, payout encryption, and authentication. The SQL fixtures in `tests/qualification-bootstrap.sql` and `tests/qualification-flow.sql` are for an isolated local database only; never run them against production. No real applicant, email, or paid transaction is created by the test suite.
+Tests cover the 27-item multiple-choice bank, challenge variation, the 8/10 threshold, fail-closed grading with a test-only key, private documents, qualification rules, the five-question voice-interview gate and its redirect contract, payout encryption, and authentication. The SQL fixtures in `tests/qualification-bootstrap.sql` and `tests/qualification-flow.sql` are for an isolated local database only; never run them against production. No real applicant, email, or paid transaction is created by the test suite.
 
 ## Database and deployment
 

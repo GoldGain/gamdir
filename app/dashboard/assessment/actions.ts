@@ -55,5 +55,5 @@ export async function submitAssessment(formData: FormData) {
   if (!result || result.passed !== graded.passed || result.review_status !== (graded.passed ? "approved" : "not_required")) {
     redirect("/dashboard/assessment?error=save");
   }
-  redirect(graded.passed ? "/dashboard?verified=1" : "/dashboard/assessment?result=failed");
+  redirect(graded.passed ? "/dashboard/interview?passed=1" : "/dashboard/assessment?result=failed");
 }

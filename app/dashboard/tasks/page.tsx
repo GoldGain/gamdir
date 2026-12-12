@@ -68,7 +68,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
 
         {boardResult.error && <p role="alert" className="mt-6 rounded-xl border border-rose-300/25 bg-rose-500/10 p-4 text-sm leading-6 text-rose-100">Your work queue could not be loaded. A blank board does not mean you have no assignments; refresh before starting work.</p>}
         {!qualification.qualified && !qualification.unavailable && (
-          <p role="status" className="mt-6 rounded-xl border border-amber-300/25 bg-amber-300/[.06] p-4 text-sm leading-6 text-amber-50">Marketplace listings stay locked until document review and the assessment are approved. Tickets assigned to you below remain available. <Link href="/dashboard/verify" className="font-medium underline">View your application steps</Link>.</p>
+          <p role="status" className="mt-6 rounded-xl border border-amber-300/25 bg-amber-300/[.06] p-4 text-sm leading-6 text-amber-50">Marketplace listings stay locked until document review, the written assessment and the AI voice interview are approved. Tickets assigned to you below remain available. <Link href="/dashboard/verify" className="font-medium underline">View your application steps</Link>.</p>
         )}
 
         <section aria-label="Work summary" className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

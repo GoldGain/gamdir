@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/app/dashboard/actions";
 
-type IconName = "overview" | "verify" | "users" | "tasks" | "review" | "payouts" | "analytics" | "audit" | "audio";
+type IconName = "overview" | "verify" | "users" | "tasks" | "review" | "payouts" | "analytics" | "audit" | "audio" | "mic";
 
 type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean };
 
-export type AdminBadges = { documents: number; assignments: number; reviews: number };
+export type AdminBadges = { documents: number; assignments: number; reviews: number; interviews: number };
 
 function Icon({ name }: { name: IconName }) {
   const common = { width: 17, height: 17, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
@@ -21,6 +21,7 @@ function Icon({ name }: { name: IconName }) {
   if (name === "review") return <svg {...common}><path d="M9 11.5 11 13.5l4-4.5" /><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 21v-3h8v3" /></svg>;
   if (name === "analytics") return <svg {...common}><path d="M4 19V5m0 14h16" /><path d="m7 15 3-4 3 2 5-7" /></svg>;
   if (name === "audio") return <svg {...common}><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" /></svg>;
+  if (name === "mic") return <svg {...common}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" /></svg>;
   return <svg {...common}><path d="M4 4h16v16H4z" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>;
 }
 
@@ -28,6 +29,7 @@ const titles: Record<string, string> = {
   "/admin": "Overview",
   "/admin/verification": "Verification Queue",
   "/admin/assessments": "Assessment Outcomes",
+  "/admin/interviews": "Voice Interviews",
   "/admin/users": "User Management",
   "/admin/tasks": "Task Library",
   "/admin/review": "Task Review",
@@ -56,6 +58,7 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
     { label: "Operations", items: [
       { href: "/admin", label: "Overview", icon: "overview", exact: true },
       { href: "/admin/verification", label: "Verification Queue", icon: "verify", badge: badges.documents },
+      { href: "/admin/interviews", label: "Voice Interviews", icon: "mic", badge: badges.interviews },
       { href: "/admin/users", label: "User Management", icon: "users" },
     ] },
     { label: "Work", items: [

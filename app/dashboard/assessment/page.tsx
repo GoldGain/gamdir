@@ -19,15 +19,17 @@ export default async function AssessmentPage({ searchParams }: { searchParams: P
   const userId = await currentUserId();
   if (!userId) redirect("/login");
   const db = adminDb();
-  const [profileResult, attemptResult, documents, qualification] = await Promise.all([
+  const [profileResult, attemptResult, documents, qualification, written] = await Promise.all([
     db.from("gamdir_profiles").select("tier_level").eq("id", userId).maybeSingle(),
     db.from("gamdir_assessment_attempts").select("cooldown_until,score,passed,review_status,question_ids,submitted_at").eq("user_id", userId).order("submitted_at", { ascending: false }).limit(1).maybeSingle(),
     db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
     db.rpc("gamdir_qualification_is_complete", { p_user_id: userId }),
+    db.rpc("gamdir_written_assessment_is_approved", { p_user_id: userId }),
   ]);
   const { data: profile, error: profileError } = profileResult;
   const { data: latest, error: attemptError } = attemptResult;
   if (!qualification.error && qualification.data === true) redirect("/dashboard");
+  if (!written.error && written.data === true) redirect("/dashboard/interview");
   const documentsApproved = !documents.error && !!documents.data;
   const params = await searchParams;
   const now = Date.now();

@@ -28,6 +28,8 @@ test("each task request uses live document, v3 assessment and storage-backed qua
       body = { challenge_id: "challenge", assessment_version: assessmentVersion, score: 8, passed: true, review_status: assessmentStatus, reviewed_by: null, reviewed_at: "2026-11-18T13:00:01Z", submitted_at: "2026-11-18T13:00:00Z" };
     } else if (url.pathname.endsWith("/gamdir_assessment_challenges")) {
       body = { verification_id: "doc", assessment_version: "2026-11-v3", created_at: "2026-11-18T12:30:00Z" };
+    } else if (url.pathname.endsWith("/rpc/gamdir_written_assessment_is_approved")) {
+      body = storageComplete;
     } else if (url.pathname.endsWith("/rpc/gamdir_qualification_is_complete")) {
       body = storageComplete;
     } else {

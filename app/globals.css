@@ -49,3 +49,16 @@ button:disabled { cursor: not-allowed; }
     scroll-behavior: auto !important;
   }
 }
+
+@keyframes gd-halo {
+  0%, 100% { transform: scale(1); opacity: .55; }
+  50% { transform: scale(1.07); opacity: .95; }
+}
+
+@keyframes gd-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.gd-halo { animation: gd-halo 3.8s ease-in-out infinite; }
+.gd-rise { animation: gd-rise .4s cubic-bezier(.2,.7,.2,1) both; }
