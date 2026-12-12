@@ -34,6 +34,17 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
   if (profileResult.error || !profileResult.data) redirect("/login?error=status");
   const profile = profileResult.data;
   const qualification = await getWorkerQualification(userId, Number(profile.tier_level ?? 0));
+  if (!qualification.qualified && !qualification.manualOverride && profile.role !== "admin") {
+    const [interview, documents, written] = await Promise.all([
+      db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }),
+      db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
+      db.rpc("gamdir_written_assessment_is_approved", { p_user_id: userId }),
+    ]);
+    if (interview.error || interview.data !== true) redirect("/dashboard/interview");
+    if (documents.error || !documents.data) redirect("/dashboard/verify");
+    if (written.error || written.data !== true) redirect("/dashboard/assessment");
+    redirect("/dashboard");
+  }
   const tickets = (boardResult.data ?? []) as BoardTicket[];
 
   const decorated = tickets.map((ticket) => ({ ticket, status: ticketStatus(ticket.assignment_status, ticket.submission_status) }));
@@ -67,9 +78,6 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
         )}
 
         {boardResult.error && <p role="alert" className="mt-6 rounded-xl border border-rose-300/25 bg-rose-500/10 p-4 text-sm leading-6 text-rose-100">Your work queue could not be loaded. A blank board does not mean you have no assignments; refresh before starting work.</p>}
-        {!qualification.qualified && !qualification.unavailable && (
-          <p role="status" className="mt-6 rounded-xl border border-amber-300/25 bg-amber-300/[.06] p-4 text-sm leading-6 text-amber-50">Marketplace listings stay locked until document review, the written assessment and the AI voice interview are approved. Tickets assigned to you below remain available. <Link href="/dashboard/verify" className="font-medium underline">View your application steps</Link>.</p>
-        )}
 
         <section aria-label="Work summary" className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl border border-white/[.08] bg-[#0e1b2a] p-5">

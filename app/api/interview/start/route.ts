@@ -12,8 +12,7 @@ export const maxDuration = 60;
 
 const errorCopy: Record<string, { status: number; message: string }> = {
   interview_account_ineligible: { status: 403, message: "An active, verified contributor account is required." },
-  interview_assessment_required: { status: 403, message: "Pass the written assessment before starting the voice interview." },
-  interview_not_required: { status: 409, message: "Your voice interview is already complete." },
+  interview_not_required: { status: 409, message: "Your voice interview is already approved." },
   interview_already_open: { status: 409, message: "You already have an interview in progress or awaiting review." },
   interview_attempt_limit: { status: 429, message: "You have reached the interview limit for today. Please try again tomorrow." },
   interview_question_invalid: { status: 502, message: "The interview question could not be prepared. Please retry." },

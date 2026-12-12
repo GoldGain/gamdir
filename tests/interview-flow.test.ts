@@ -10,7 +10,7 @@ import {
   canSubmitAnswer,
   clampAnswerDuration,
   interviewIsStale,
-  interviewUnlocksTasks,
+  interviewApproved,
   minimumAnswerMs,
   normalizeAudioType,
   overallInterviewScore,
@@ -49,9 +49,9 @@ test("DeepSeek scores aggregate, recommend approval and map to readable bands", 
   assert.equal(scoreBand(72).label, "Meets the bar");
   assert.equal(scoreBand(60).label, "Needs review");
   assert.equal(scoreBand(20).label, "Below the bar");
-  assert.equal(interviewUnlocksTasks("approved"), true);
-  assert.equal(interviewUnlocksTasks("pending_review"), false);
-  assert.equal(interviewUnlocksTasks(null), false);
+  assert.equal(interviewApproved("approved"), true);
+  assert.equal(interviewApproved("pending_review"), false);
+  assert.equal(interviewApproved(null), false);
 });
 
 test("written assessment approval mirrors the 8/10 auto-pass contract", () => {
@@ -74,8 +74,8 @@ test("abandoned interview tabs expire after two hours and status copy explains t
   assert.equal(interviewIsStale({ status: "in_progress", last_activity_at: "2026-12-12T10:30:00Z", started_at: "2026-12-12T10:00:00Z" }, now), false);
   assert.equal(interviewIsStale({ status: "in_progress", last_activity_at: "2026-12-12T09:30:00Z", started_at: "2026-12-12T09:00:00Z" }, now), true);
   assert.equal(interviewIsStale({ status: "pending_review", last_activity_at: "2026-01-01T00:00:00Z", started_at: "2026-01-01T00:00:00Z" }, now), false);
-  assert.match(statusCopy("pending_review").detail, /unlocks after an administrator approves/);
-  assert.match(statusCopy("approved").detail, /task access is unlocked/i);
+  assert.match(statusCopy("pending_review").detail, /document upload/);
+  assert.match(statusCopy("approved").detail, /document upload/i);
   assert.match(statusCopy("rejected", "Audio was unclear.").detail, /Audio was unclear/);
 });
 
@@ -92,12 +92,18 @@ test("migration gates qualification on the voice interview and keeps recordings 
   assert.match(source("app/api/admin/interviews/[interviewId]/audio/[index]/route.ts"), /path\.startsWith\(`\$\{interview\.user_id\}\/\$\{interviewId\}\/`\)/);
 });
 
-test("passing the written assessment redirects straight to the voice interview and tasks stay locked", () => {
-  assert.match(source("app/dashboard/assessment/actions.ts"), /redirect\(graded\.passed \? "\/dashboard\/interview\?passed=1"/);
-  assert.match(source("app/dashboard/assessment/page.tsx"), /gamdir_written_assessment_is_approved[\s\S]*redirect\("\/dashboard\/interview"\)/);
-  assert.match(source("app/dashboard/verify/page.tsx"), /gamdir_written_assessment_is_approved[\s\S]*redirect\("\/dashboard\/interview\?passed=1"\)/);
-  assert.match(source("app/dashboard/tasks/page.tsx"), /AI voice interview are approved/);
-  assert.match(source("components/worker/progress-tracker.tsx"), /xl:grid-cols-5/);
+test("the interview is the first gate, documents follow approval, and only a qualified account opens tasks", () => {
+  assert.match(source("app/dashboard/assessment/actions.ts"), /redirect\(graded\.passed \? "\/dashboard\?verified=1"/);
+  assert.match(source("app/dashboard/assessment/page.tsx"), /gamdir_voice_interview_is_approved[\s\S]*redirect\("\/dashboard\/interview"\)/);
+  assert.match(source("app/dashboard/assessment/page.tsx"), /redirect\("\/dashboard\/verify\?error=documents"\)/);
+  assert.match(source("app/dashboard/verify/page.tsx"), /gamdir_voice_interview_is_approved[\s\S]*redirect\("\/dashboard\/interview"\)/);
+  assert.match(source("app/dashboard/verify/submit/route.ts"), /gamdir_voice_interview_is_approved[\s\S]*redirect\(new URL\("\/dashboard\/interview"/);
+  assert.match(source("app/dashboard/tasks/page.tsx"), /redirect\("\/dashboard\/interview"\)/);
+  assert.match(source("app/dashboard/tasks/page.tsx"), /redirect\("\/dashboard\/verify"\)/);
+  assert.match(source("app/dashboard/tasks/page.tsx"), /redirect\("\/dashboard\/assessment"\)/);
+  assert.match(source("app/dashboard/interview/page.tsx"), /if \(interview\.data === true\) redirect\("\/dashboard\/verify"\)/);
+  assert.match(source("components/worker/progress-tracker.tsx"), /2xl:grid-cols-6/);
   assert.match(source("app/admin/interviews/page.tsx"), /reviewVoiceInterview/);
+  assert.match(source("app/admin/interviews/page.tsx"), /unlock documents/);
   assert.match(source("components/admin/admin-shell.tsx"), /"\/admin\/interviews": "Voice Interviews"/);
 });

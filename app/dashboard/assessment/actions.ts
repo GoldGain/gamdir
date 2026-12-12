@@ -13,14 +13,16 @@ export async function submitAssessment(formData: FormData) {
   if (!/^[0-9a-f-]{36}$/i.test(challengeId)) redirect("/dashboard/assessment?error=challenge");
 
   const db = adminDb();
-  const [{ data: profile, error: profileError }, { data: challenge, error: challengeError }, documents, qualification] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: challenge, error: challengeError }, documents, qualification, interview] = await Promise.all([
     db.from("gamdir_profiles").select("tier_level").eq("id", userId).maybeSingle(),
     db.from("gamdir_assessment_challenges").select("id,user_id,assessment_version,question_ids,status,expires_at").eq("id", challengeId).eq("user_id", userId).maybeSingle(),
     db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
     db.rpc("gamdir_qualification_is_complete", { p_user_id: userId }),
+    db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }),
   ]);
-  if (profileError || challengeError || qualification.error || !profile) redirect("/dashboard/assessment?error=save");
+  if (profileError || challengeError || qualification.error || interview.error || !profile) redirect("/dashboard/assessment?error=save");
   if (qualification.data === true) redirect("/dashboard");
+  if (interview.data !== true) redirect("/dashboard/interview");
   if (documents.error || !documents.data) redirect("/dashboard/verify?error=documents");
   if (!challenge || challenge.status !== "open" || Date.parse(challenge.expires_at) <= Date.now() || challenge.assessment_version !== ASSESSMENT_VERSION || !Array.isArray(challenge.question_ids)) {
     redirect("/dashboard/assessment?error=challenge");
@@ -55,5 +57,5 @@ export async function submitAssessment(formData: FormData) {
   if (!result || result.passed !== graded.passed || result.review_status !== (graded.passed ? "approved" : "not_required")) {
     redirect("/dashboard/assessment?error=save");
   }
-  redirect(graded.passed ? "/dashboard/interview?passed=1" : "/dashboard/assessment?result=failed");
+  redirect(graded.passed ? "/dashboard?verified=1" : "/dashboard/assessment?result=failed");
 }

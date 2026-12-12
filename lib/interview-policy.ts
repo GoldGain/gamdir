@@ -73,7 +73,8 @@ export function interviewIsOpen(status: string) {
   return status === "in_progress" || status === "pending_review";
 }
 
-export function interviewUnlocksTasks(status: string | null | undefined) {
+/** Interview approval is the first onboarding gate; it unlocks document upload, not tasks. */
+export function interviewApproved(status: string | null | undefined) {
   return status === "approved";
 }
 
@@ -128,10 +129,10 @@ export function normalizeAudioType(type: string | undefined) {
 
 export function statusCopy(status: InterviewStatus | null | undefined, rejectionReason?: string | null) {
   if (status === "approved") {
-    return { title: "Voice interview approved", detail: "Your task access is unlocked. Open the marketplace to choose an eligible brief.", tone: "green" as const };
+    return { title: "Voice interview approved", detail: "Your interview is approved. Continue with document upload, then the written assessment.", tone: "green" as const };
   }
   if (status === "pending_review") {
-    return { title: "Interview submitted", detail: "Your transcript and recording are with the review team. Task access unlocks after an administrator approves the interview.", tone: "amber" as const };
+    return { title: "Interview submitted", detail: "Your transcript and recording are with the review team. If an administrator approves, you will move on to document upload.", tone: "amber" as const };
   }
   if (status === "rejected") {
     return { title: "Interview not approved", detail: rejectionReason?.trim() || "The reviewer did not approve this attempt. You can start a new interview.", tone: "red" as const };

@@ -50,6 +50,13 @@ export async function POST(request: Request) {
   catch { return new Response("Invalid origin", { status: 403 }); }
   const userId = await currentUserId();
   if (!userId) return result(request, "error=auth");
+  const db = adminDb();
+  const [qualification, interview] = await Promise.all([
+    db.rpc("gamdir_qualification_is_complete", { p_user_id: userId }),
+    db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }),
+  ]);
+  if (!qualification.error && qualification.data === true) return NextResponse.redirect(new URL("/dashboard", request.url), 303);
+  if (interview.error || interview.data !== true) return NextResponse.redirect(new URL("/dashboard/interview", request.url), 303);
   if (!(await getReviewReadiness()).ready) return result(request, "error=reviewer");
   let form: FormData;
   try { form = await readForm(request); } catch { return result(request, "error=files"); }
@@ -68,7 +75,6 @@ export async function POST(request: Request) {
   }
   const [certificate, resume] = await Promise.all([file(form, "certificate_file", false), file(form, "resume_file", true)]);
   if (!certificate || !resume) return result(request, "error=files");
-  const db = adminDb();
   const prefix = `${userId}/${randomUUID()}`;
   const certificatePath = `${prefix}/certificate.${certificate.type.extension}`;
   const resumePath = `${prefix}/resume.pdf`;
@@ -88,6 +94,7 @@ export async function POST(request: Request) {
     if (error && ["P0001", "P0002", "22023"].includes(error.code ?? "")) {
       await store.remove([certificatePath, resumePath]);
     }
+    if (error?.message.includes("interview_not_approved")) return NextResponse.redirect(new URL("/dashboard/interview", request.url), 303);
     if (error?.message.includes("certificate_pending")) return result(request, "error=pending");
     if (error?.message.includes("certificate_rate_limited")) return result(request, "error=rate");
     return result(request, "error=save");

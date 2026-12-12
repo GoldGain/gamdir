@@ -19,17 +19,21 @@ export default async function AssessmentPage({ searchParams }: { searchParams: P
   const userId = await currentUserId();
   if (!userId) redirect("/login");
   const db = adminDb();
-  const [profileResult, attemptResult, documents, qualification, written] = await Promise.all([
+  const [profileResult, attemptResult, documents, qualification, written, interview] = await Promise.all([
     db.from("gamdir_profiles").select("tier_level").eq("id", userId).maybeSingle(),
     db.from("gamdir_assessment_attempts").select("cooldown_until,score,passed,review_status,question_ids,submitted_at").eq("user_id", userId).order("submitted_at", { ascending: false }).limit(1).maybeSingle(),
     db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
     db.rpc("gamdir_qualification_is_complete", { p_user_id: userId }),
     db.rpc("gamdir_written_assessment_is_approved", { p_user_id: userId }),
+    db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }),
   ]);
   const { data: profile, error: profileError } = profileResult;
   const { data: latest, error: attemptError } = attemptResult;
   if (!qualification.error && qualification.data === true) redirect("/dashboard");
-  if (!written.error && written.data === true) redirect("/dashboard/interview");
+  // Strict order: interview approval precedes documents, and documents precede this assessment.
+  if (!interview.error && interview.data !== true) redirect("/dashboard/interview");
+  if (!documents.error && !documents.data) redirect("/dashboard/verify?error=documents");
+  if (!written.error && written.data === true) redirect("/dashboard?verified=1");
   const documentsApproved = !documents.error && !!documents.data;
   const params = await searchParams;
   const now = Date.now();
@@ -75,7 +79,7 @@ export default async function AssessmentPage({ searchParams }: { searchParams: P
       <div className="mx-auto max-w-4xl">
         <Link href="/dashboard/verify" className="text-xs text-slate-400 transition hover:text-white">← Back to verification choices</Link>
         <header className="mb-8 mt-8">
-          <p className="text-[11px] uppercase tracking-[.2em] text-[#7eb6ff]">Technical qualification · randomized 10-task challenge</p>
+          <p className="text-[11px] uppercase tracking-[.2em] text-[#7eb6ff]">Step 5 of 6 · randomized 10-question assessment</p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Precision is the standard.</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">Each challenge selects ten multiple-choice synthetic annotation scenarios. A score of 8/10 or higher is automatically approved and unlocks eligible tasks. A failed attempt locks retakes for 24 hours.</p>
         </header>

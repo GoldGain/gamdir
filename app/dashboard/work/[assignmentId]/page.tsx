@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
+import { getWorkerQualification } from "@/components/worker-qualification";
 import TaskWorkspace, { type WorkspaceTask } from "@/components/worker/task-workspace";
 import { isWorkType, normalizeLabelSet, type EvidenceFile } from "@/lib/task-work";
 
@@ -47,6 +48,18 @@ export default async function TaskWorkspacePage({ params }: { params: Promise<{ 
   if (!userId) redirect("/login");
 
   const db = adminDb();
+  const profile = await db.from("gamdir_profiles").select("role,tier_level").eq("id", userId).maybeSingle();
+  if (profile.error || !profile.data) redirect("/login?error=status");
+  const qualification = await getWorkerQualification(userId, Number(profile.data.tier_level ?? 0));
+  if (!qualification.qualified && !qualification.manualOverride && profile.data.role !== "admin") {
+    const [interview, documents] = await Promise.all([
+      db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }),
+      db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
+    ]);
+    if (interview.error || interview.data !== true) redirect("/dashboard/interview");
+    if (documents.error || !documents.data) redirect("/dashboard/verify");
+    redirect("/dashboard/assessment");
+  }
   const { data, error } = await db.rpc("worker_get_gamdir_task_workspace", { p_user_id: userId, p_assignment_id: assignmentId });
   const row = ((data ?? []) as Row[])[0];
   if (error || !row) notFound();

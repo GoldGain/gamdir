@@ -14,7 +14,7 @@ type Search = { error?: string; updated?: string };
 const errorCopy: Record<string, string> = {
   invalid: "Choose Approve or Reject and record a decision note of at least 12 characters.",
   stale: "This interview is no longer awaiting review. Refresh the queue before deciding.",
-  review: "The interview decision could not be saved. No task access was changed.",
+  review: "The interview decision could not be saved. No onboarding stage was changed.",
 };
 
 const COLUMNS = "id,user_id,status,attempt_number,questions,answers,current_index,overall_score,recommendation,summary,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
@@ -58,10 +58,10 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
   const unavailable = Boolean(pending.error || decided.error || approvedCount.error || accounts.error || verifications.error);
 
   return <div className="space-y-8">
-    <PageHeader eyebrow="Operations / Onboarding" title="Voice Interviews" description="Listen to each AI voice interview, read the full transcript and DeepSeek evaluation, then approve task access or reject with a reason the applicant will see." />
+    <PageHeader eyebrow="Operations / Onboarding" title="Voice Interviews" description="Listen to each AI voice interview, read the full transcript and DeepSeek evaluation, then approve document upload or reject with a reason the applicant will see." />
 
     {params.error && <AdminNotice error message={errorCopy[params.error] ?? "The interview decision failed."} />}
-    {params.updated && <AdminNotice error={false} message={params.updated === "approved" ? "Interview approved. The applicant's task access is now unlocked." : "Interview rejected. The applicant will see your reason and can retake it."} />}
+    {params.updated && <AdminNotice error={false} message={params.updated === "approved" ? "Interview approved. Document upload is now unlocked for the applicant." : "Interview rejected. The applicant will see your reason and can retake it."} />}
     {unavailable && <ErrorBanner>Some interview data could not be loaded. Do not make a decision until the transcript, audio and scores load reliably.</ErrorBanner>}
 
     <section aria-label="Voice interview metrics" className="grid gap-3 sm:grid-cols-3">
@@ -126,13 +126,13 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
                 <aside className="space-y-3">
                   <Card className="border-white/[.08] bg-[#081320]/60 p-4">
                     <h4 className="text-sm font-semibold">Decision</h4>
-                    <p className="mt-1 text-[11px] leading-5 text-slate-500">Approving unlocks eligible task access immediately. Rejecting shares your note with the applicant and lets them retake.</p>
+                    <p className="mt-1 text-[11px] leading-5 text-slate-500">Approving unlocks document upload, the next onboarding step. Rejecting shares your note with the applicant and lets them retake.</p>
                     <form action={reviewVoiceInterview} className="mt-4 space-y-3">
                       <input type="hidden" name="interview_id" value={interview.id} />
                       <label className="block text-[11px] text-slate-400">Decision note (required, 12–600 characters)
                         <textarea name="reviewer_note" minLength={12} maxLength={600} required placeholder="Note the speech clarity, answer quality and the reason for this decision." className={`${fieldClass} min-h-24 text-xs`} />
                       </label>
-                      <button name="decision" value="approved" className="w-full rounded-lg bg-[#2ee6c8] px-4 py-2.5 text-xs font-semibold text-[#06211d] transition hover:bg-[#7bf3e3]">Approve · unlock tasks</button>
+                      <button name="decision" value="approved" className="w-full rounded-lg bg-[#2ee6c8] px-4 py-2.5 text-xs font-semibold text-[#06211d] transition hover:bg-[#7bf3e3]">Approve · unlock documents</button>
                       <button name="decision" value="rejected" className="w-full rounded-lg border border-rose-300/25 bg-rose-400/[.08] px-4 py-2.5 text-xs font-medium text-rose-100 transition hover:border-rose-300/50 hover:bg-rose-400/[.14]">Reject · share reason</button>
                     </form>
                   </Card>

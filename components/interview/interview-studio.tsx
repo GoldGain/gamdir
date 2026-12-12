@@ -510,13 +510,13 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
             <div>
               <p className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[.22em] text-[#7edfcf]">
                 <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2ee6c8] opacity-70" /><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#2ee6c8]" /></span>
-                AI voice interview · Step 4 of 5
+                AI voice interview · Step 1 of 6
               </p>
               <h2 className="mt-5 text-[34px] font-semibold leading-[1.05] tracking-[-.05em] sm:text-[46px]">
                 Five questions.<br /><span className="bg-gradient-to-r from-[#9dfff2] via-[#5be0cd] to-[#8bbcff] bg-clip-text text-transparent">One real conversation.</span>
               </h2>
               <p className="mt-5 max-w-xl text-sm leading-7 text-slate-300">
-                Your written assessment is approved. Before task access unlocks, meet our AI interviewer for a short spoken conversation. It is not a trick: speak naturally, give real examples, and let us hear how you think about quality.
+                Meet our AI interviewer for a short spoken conversation, the first step of onboarding. It is not a trick: speak naturally, give real examples, and let us hear how you think about quality.
               </p>
               <dl className="mt-7 flex flex-wrap gap-2.5">
                 {[["5", "questions"], ["~5 min", "duration"], ["Live", "audio room"], ["Private", "review"]].map(([value, label]) => (

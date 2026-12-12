@@ -23,10 +23,11 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "AI voice interview", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 const journey = [
+  { label: "AI voice interview", href: "/dashboard/interview" },
+  { label: "Admin review", href: "/dashboard/interview" },
   { label: "Documents", href: "/dashboard/verify" },
   { label: "Document review", href: "/dashboard/verify" },
   { label: "Assessment", href: "/dashboard/assessment" },
-  { label: "Voice interview", href: "/dashboard/interview" },
   { label: "Task access", href: "/dashboard/tasks" },
 ];
 
@@ -123,26 +124,25 @@ function StatusPanel({ status, overallScore, recommendation, summary, rejectionR
   );
 }
 
-export default async function InterviewPage({ searchParams }: { searchParams: Promise<{ passed?: string }> }) {
+export default async function InterviewPage() {
   const userId = await currentUserId();
   if (!userId) redirect("/login");
-  const params = await searchParams;
   const db = adminDb();
-  const [profileResult, written, completion, latest] = await Promise.all([
+  const [profileResult, interview, completion, latest] = await Promise.all([
     db.from("gamdir_profiles").select("email,role,tier_level,voice_interview_exempt").eq("id", userId).maybeSingle(),
-    db.rpc("gamdir_written_assessment_is_approved", { p_user_id: userId }),
+    db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }),
     db.rpc("gamdir_qualification_is_complete", { p_user_id: userId }),
     getLatestInterview(userId),
   ]);
   const profile = profileResult.data;
   if (profileResult.error || !profile) redirect("/login?error=status");
 
-  const writtenApproved = written.data === true;
   const qualified = completion.data === true;
   const exempt = profile.voice_interview_exempt === true;
   if (qualified || exempt) redirect("/dashboard?interview=approved");
-  if (!writtenApproved) redirect("/dashboard/verify?interview=assessment");
-  if (written.error || completion.error || latest.error) {
+  // Strict order: the interview is Step 1; once approved, the user moves to document upload.
+  if (interview.data === true) redirect("/dashboard/verify");
+  if (interview.error || completion.error || latest.error) {
     return <main className="min-h-screen bg-[#060d16] text-white"><WorkerNavigation active="qualification" email={profile.email} isAdmin={profile.role === "admin"} /><div className="mx-auto max-w-4xl px-5 py-16"><p role="alert" className="rounded-2xl border border-rose-300/20 bg-rose-400/[.06] p-6 text-sm leading-7 text-rose-100">Your interview status could not be confirmed. No interview can start until it loads reliably. Refresh, or contact support if this continues.</p></div></main>;
   }
 
@@ -171,7 +171,7 @@ export default async function InterviewPage({ searchParams }: { searchParams: Pr
   }
 
   const serviceReady = interviewInfrastructureReady() && transcriptionConfigured();
-  const activeStep = activeStatus === "pending_review" ? 4 : 3;
+  const activeStep = activeStatus === "pending_review" ? 1 : 0;
   const headerTone = activeStatus === "pending_review" ? "Awaiting review" : activeStatus === "rejected" ? "Retake available" : activeStatus === "expired" ? "Expired" : resume ? "In progress" : "Interview required";
 
   return (
@@ -181,9 +181,9 @@ export default async function InterviewPage({ searchParams }: { searchParams: Pr
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div>
             <Link href="/dashboard" className="text-xs text-slate-500 transition hover:text-white">← Contributor workspace</Link>
-            <p className="mt-6 flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[.2em] text-[#7edfcf]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Onboarding · Step 4 of 5</p>
+            <p className="mt-6 flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[.2em] text-[#7edfcf]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Onboarding · Step {activeStatus === "pending_review" ? "2" : "1"} of 6</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-.045em] sm:text-[40px]">Your AI voice interview</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">Your written assessment is approved. Before any task unlocks, complete this short spoken interview so a human reviewer can hear how you communicate and reason about quality.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">This is the first step of onboarding. Complete a short spoken interview so a human reviewer can hear how you communicate and reason about quality. Once approved, you will upload your documents and continue to the written assessment.</p>
           </div>
           <div className="flex flex-col items-end gap-3">
             <span className={`rounded-full border px-3.5 py-2 text-[11px] font-medium ${activeStatus === "pending_review" ? "border-amber-300/30 bg-amber-300/[.07] text-amber-100" : activeStatus === "rejected" ? "border-rose-300/30 bg-rose-400/[.07] text-rose-100" : "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.06] text-[#9dfff2]"}`}>{headerTone}</span>
@@ -193,7 +193,6 @@ export default async function InterviewPage({ searchParams }: { searchParams: Pr
 
         <div className="mt-7"><Journey active={activeStep} /></div>
 
-        {params.passed && <p role="status" className="mt-6 flex flex-wrap items-center gap-2 rounded-2xl border border-[#2ee6c8]/25 bg-[#2ee6c8]/[.06] px-5 py-4 text-sm text-[#c2f6ee]"><span className="grid h-6 w-6 place-items-center rounded-full bg-[#2ee6c8] text-xs font-bold text-[#04211d]">✓</span> Assessment passed — one conversation left before task access.</p>}
         {!serviceReady && <p role="status" className="mt-6 rounded-2xl border border-amber-200/20 bg-amber-200/[.05] px-5 py-4 text-sm leading-6 text-amber-50">The live voice service is not configured in this environment yet. Your interview cannot start until the LiveKit and transcription credentials are added. Nothing has been lost.</p>}
 
         <div className="mt-6 space-y-5">

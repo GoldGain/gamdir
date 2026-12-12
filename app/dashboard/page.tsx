@@ -44,8 +44,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const profile = profileResult.data;
   const tier = Number(profile.tier_level ?? 0);
   const qualification = await getWorkerQualification(userId, tier);
-  if (!qualification.unavailable && qualification.writtenQualified && !qualification.qualified) redirect("/dashboard/interview");
   const latestInterview = await getLatestInterview(userId);
+  // Strict order: interview -> interview review -> documents -> document review -> assessment -> tasks.
+  if (!qualification.unavailable && !latestInterview.error && profile.role !== "admin" && !qualification.qualified && !qualification.manualOverride) {
+    if (latestInterview.record?.status !== "approved") redirect("/dashboard/interview");
+    if (qualification.document?.status !== "approved") redirect("/dashboard/verify");
+    if (!qualification.writtenQualified) redirect("/dashboard/assessment");
+  }
   const document = documentResult.data;
   const steps = qualificationSteps({
     document: qualification.document,
@@ -86,7 +91,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div><p className="text-[10px] font-semibold uppercase tracking-[.19em] text-[#7edfcf]">Contributor workspace <span className="mx-2 text-slate-600">/</span> Overview</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] sm:text-4xl">Your workspace, at a glance.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">Explore public training briefs, track your qualification, and manage your payout preferences in one place.</p></div>
         <Link href="#marketplace" className="inline-flex items-center gap-4 rounded-lg bg-[#5be0cd] px-5 py-3 text-sm font-semibold text-[#09211e] transition hover:bg-[#91f1e2]">Explore training briefs <span aria-hidden="true">↗</span></Link>
       </div>
-      {(verifiedParam || interviewParam === "approved") && qualification.qualified && <p role="status" className="mt-6 rounded-xl border border-[#5be0cd]/20 bg-[#5be0cd]/[.06] p-4 text-sm text-[#a4ece3]">Your documents, assessment and voice interview are approved. You can now open eligible briefs.</p>}
+      {(verifiedParam || interviewParam === "approved") && qualification.qualified && <p role="status" className="mt-6 rounded-xl border border-[#5be0cd]/20 bg-[#5be0cd]/[.06] p-4 text-sm text-[#a4ece3]">Your voice interview, documents and written assessment are approved. You can now open eligible briefs.</p>}
 
 
       {rejectedReason && <div className="mt-6"><RejectionBanner reason={rejectedReason} /></div>}
@@ -98,12 +103,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_280px]">
         <section className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5 sm:p-6" aria-label="Application progress">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Five steps to task access</h2><p className="mt-1 text-xs text-slate-500">Documents remain admin-reviewed; an 8/10 assessment pass is automatic, then a short AI voice interview.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Six steps to task access</h2><p className="mt-1 text-xs text-slate-500">Start with the AI voice interview. An administrator reviews it before document upload, then an 8/10 written assessment unlocks tasks.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
           <div className="mt-5"><ProgressTracker steps={steps} /></div>
         </section>
-        <WorkerRail qualification={qualification} nextHref={qualification.qualified ? "#marketplace" : qualification.writtenQualified ? "/dashboard/interview" : "/dashboard/verify"} nextLabel={qualification.qualified ? "Open marketplace" : qualification.writtenQualified ? "Continue voice interview" : "Continue qualification"} />
+        <WorkerRail qualification={qualification} nextHref={qualification.qualified ? "#marketplace" : nextStep?.href ?? "/dashboard/verify"} nextLabel={qualification.qualified ? "Open marketplace" : nextStep?.cta ?? "Continue qualification"} />
       </div>
-      {!qualification.qualified && <div className="mt-5 flex flex-col justify-between gap-4 rounded-xl border border-[#5be0cd]/15 bg-[#12302e]/35 p-5 sm:flex-row sm:items-center"><div><p className="text-sm font-semibold text-white">{qualification.unavailable ? "Qualification status could not be confirmed" : qualification.writtenQualified ? "One conversation from task access" : "Ready to open a brief?"}</p><p className="mt-1 text-xs leading-5 text-slate-400">{qualification.unavailable ? "You can still browse. Brief details stay locked until your status can be confirmed." : qualification.writtenQualified ? "Your written assessment is approved. Complete the AI voice interview; task access unlocks when a reviewer approves it." : "Browse freely now. Complete document review and the assessment to unlock brief details."}</p></div><Link href={qualification.writtenQualified ? "/dashboard/interview" : "/dashboard/verify"} className="shrink-0 text-sm font-medium text-[#8de7d9] hover:text-white">{qualification.writtenQualified ? "Start voice interview" : "View verification steps"} →</Link></div>}
+      {!qualification.qualified && <div className="mt-5 flex flex-col justify-between gap-4 rounded-xl border border-[#5be0cd]/15 bg-[#12302e]/35 p-5 sm:flex-row sm:items-center"><div><p className="text-sm font-semibold text-white">{qualification.unavailable ? "Qualification status could not be confirmed" : nextStep?.title ?? "Continue onboarding"}</p><p className="mt-1 text-xs leading-5 text-slate-400">{qualification.unavailable ? "You can still browse. Brief details stay locked until your status can be confirmed." : nextStep?.detail ?? "Complete each step in order to unlock brief details."}</p></div><Link href={nextStep?.href ?? "/dashboard/verify"} className="shrink-0 text-sm font-medium text-[#8de7d9] hover:text-white">{nextStep?.cta ?? "View verification steps"} →</Link></div>}
       <section id="marketplace" className="scroll-mt-6 pt-12">
         <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[.19em] text-[#7edfcf]">AI research and model training</p><h2 className="mt-2 text-2xl font-semibold tracking-[-.03em]">Public training briefs</h2><p className="mt-2 text-sm text-slate-400">Only open, public briefs appear here. Search the full catalog or filter by category.</p></div><span className="rounded-md border border-white/10 px-3 py-2 text-xs text-slate-400">{taskLoadError ? "Catalog unavailable" : `${live.length} of ${totalCatalog} briefs shown`}</span></div>
         <div className="mt-6 rounded-xl border border-[#26d6c2]/20 bg-[#12302e]/35 px-5 py-4"><p className="text-sm font-semibold leading-6 text-white">Practice samples are unpaid.</p><p className="mt-1 text-xs leading-5 text-slate-300">A sample brief is a practice template, not paid work. Review each brief's label and stated rate; only explicitly public and open standard briefs appear in this catalog.</p></div>

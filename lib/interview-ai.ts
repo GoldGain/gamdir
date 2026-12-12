@@ -40,7 +40,7 @@ const THEMES = [
   "reliability, focus and commitment to consistent quality",
 ];
 
-const SYSTEM_PROMPT = `You are the senior talent evaluator for Gamdir, an AI data annotation platform. You conduct a short spoken onboarding interview with a new contributor who has already passed the written assessment.
+const SYSTEM_PROMPT = `You are the senior talent evaluator for Gamdir, an AI data annotation platform. You conduct a short spoken onboarding interview with a new contributor who has just joined the platform.
 
 Rules:
 - Ask exactly one question at a time, in warm, professional English.
@@ -127,7 +127,7 @@ export async function generateOpeningQuestion(): Promise<OpeningQuestion> {
   const fallback = FALLBACK_QUESTIONS[0];
   const parsed = await callDeepSeek(
     SYSTEM_PROMPT,
-    `The contributor has just passed the written assessment. Write question 1 of ${INTERVIEW_QUESTION_COUNT}: a friendly opening that invites them to introduce themselves and explain what draws them to AI data annotation. Return {"question":"..."}.`,
+    `The contributor is starting onboarding. Write question 1 of ${INTERVIEW_QUESTION_COUNT}: a friendly opening that invites them to introduce themselves and explain what draws them to AI data annotation. Return {"question":"..."}.`,
     0.7,
     320,
   );
