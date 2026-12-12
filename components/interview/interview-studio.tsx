@@ -429,8 +429,11 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     sessionRef.current = nextSession;
     setSession(nextSession);
     await connectRoom(nextSession);
-    askQuestion(first, index);
-  }, [askQuestion, connectRoom]);
+    const isFinalPhase = index >= totalQuestions;
+    setFinale(isFinalPhase);
+    finaleRef.current = isFinalPhase;
+    askQuestion(isFinalPhase ? { index: totalQuestions, text: FINAL_QUESTION_PROMPT } : first, isFinalPhase ? totalQuestions : index);
+  }, [askQuestion, connectRoom, totalQuestions]);
 
   const handleStart = useCallback(async () => {
     setError("");

@@ -129,6 +129,8 @@ test("finale is a one-question server-enforced state and audio is retained only 
   assert.match(source("app/api/interview/[interviewId]/answer/route.ts"), /finalQuestionPrompt: !completed && row\?\.next_index === 5/);
   assert.match(source("components/interview/interview-studio.tsx"), /data\.finalQuestionPrompt \|\| Number\(data\.nextIndex\) >= totalQuestions/);
   assert.match(source("components/interview/interview-studio.tsx"), /FINAL_COMPLETION_MESSAGE/);
+  assert.match(source("components/interview/interview-studio.tsx"), /const isFinalPhase = index >= totalQuestions/);
+  assert.match(source("components/interview/interview-studio.tsx"), /isFinalPhase \? \{ index: totalQuestions, text: FINAL_QUESTION_PROMPT \}/);
   assert.doesNotMatch(source("components/interview/interview-studio.tsx"), /setFinale\(false\);\s*const finishSubmission/);
 });
 
