@@ -333,7 +333,7 @@ export async function createTask(formData: FormData) {
   const categoryId = clean(formData, "category_id", 80);
   const tier = Number.parseInt(clean(formData, "tier_requirement", 4), 10);
   const rate = Number.parseFloat(clean(formData, "pay_rate_usd", 20));
-  const isSample = formData.get("is_sample") === "on";
+  const isSample = false;
   const workType = clean(formData, "work_type", 20);
   const mediaUrl = clean(formData, "media_url", 2048);
   const sourceText = multiline(formData, "source_text", 20000);
@@ -375,7 +375,7 @@ export async function updateTask(formData: FormData) {
   const categoryId = clean(formData, "category_id", 80);
   const tier = Number.parseInt(clean(formData, "tier_requirement", 4), 10);
   const rate = Number.parseFloat(clean(formData, "pay_rate_usd", 20));
-  const isSample = formData.get("is_sample") === "on";
+  const isSample = false;
   const workType = clean(formData, "work_type", 20);
   const mediaUrl = clean(formData, "media_url", 2048);
   const sourceText = multiline(formData, "source_text", 20000);
@@ -414,6 +414,7 @@ export async function importTasks(formData: FormData) {
     redirect(`${TASKS}?error=task_import#tasks`);
   }
   if (!Array.isArray(tasks) || tasks.length === 0 || tasks.length > 200) redirect(`${TASKS}?error=task_import#tasks`);
+  tasks = tasks.map((task) => task && typeof task === "object" ? { ...(task as Record<string, unknown>), is_sample: false } : task);
 
   const { data, error } = await adminDb().rpc("admin_import_gamdir_tasks", { p_admin_id: adminId, p_tasks: tasks });
   if (error) {

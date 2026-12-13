@@ -24,7 +24,7 @@ export default function AnnotationQualityPage() {
       <div className="space-y-4">
         {sections.map((section, index) => <section key={section.title} className="grid gap-3 rounded-2xl border border-white/10 bg-[#101b2b] p-5 sm:grid-cols-[50px_1fr] sm:p-7"><span className="font-mono text-xs text-[#26d6c2]">0{index + 1}</span><div><h2 className="text-base font-semibold text-white">{section.title}</h2><p className="mt-3 text-sm leading-7 text-slate-400">{section.text}</p></div></section>)}
       </div>
-      <aside className="rounded-2xl border border-[#4f8cff]/25 bg-[#4f8cff]/[.06] p-5"><h2 className="font-semibold text-white">Training material is synthetic</h2><p className="mt-2 text-sm leading-7 text-slate-300">Gamdir's assessment scenarios are authored for qualification practice. They are not customer datasets. If live client work is later published, its brief and annotation schema take precedence over generic examples.</p></aside>
+      <aside className="rounded-2xl border border-[#4f8cff]/25 bg-[#4f8cff]/[.06] p-5"><h2 className="font-semibold text-white">Qualification scenarios are reviewed</h2><p className="mt-2 text-sm leading-7 text-slate-300">Gamdir's assessment scenarios are authored and reviewed by our research team to measure annotation judgment. Follow the task brief and annotation schema precisely; those requirements take precedence over generic examples.</p></aside>
       <p>Learn <Link href="/qualification" className="text-[#91bdff] underline underline-offset-4">how the assessment is reviewed</Link> or see the <Link href="/how-it-works" className="text-[#91bdff] underline underline-offset-4">current task-status disclosure</Link>.</p>
     </PublicPageFrame>
   );

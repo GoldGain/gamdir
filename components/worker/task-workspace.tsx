@@ -109,6 +109,17 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
     });
   }, [task.assignmentId, task.assignmentStatus]);
 
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !readOnly && !submitting) {
+        event.preventDefault();
+        void submit();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [readOnly, submitting, boxes, polygons, keypoints, lidarBoxes, spans, segments, evidence, transcript, notes, rubric]);
+
   async function submit() {
     setError(null);
     const problem = validateSubmission({ workType: task.workType, annotationTool: task.annotationTool, boxes, polygons, keypoints, lidarBoxes, spans, segments, evidence, requiresUpload: task.requiresUpload });
@@ -127,7 +138,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
   }
 
   const currentStep = stepIndex(status, task.submissionStatus);
-  const rate = task.isSample ? 0 : task.payRateUsd;
+  const rate = task.payRateUsd;
   const annotationTool = task.annotationTool ?? (task.workType === "image" ? "box" : task.workType === "text" ? "text" : task.workType === "video" ? "video_scrub" : null);
   const lidarPoints: LidarPoint[] = Array.isArray(task.assetMetadata?.points)
     ? task.assetMetadata.points as LidarPoint[]
@@ -150,7 +161,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
           </div>
           <div className="flex items-center gap-2">
             <a href="#workspace-tool" className="rounded-lg border border-[#2ee6c8]/30 bg-[#2ee6c8]/[.08] px-2.5 py-1.5 text-[11px] font-medium text-[#8bf1e2] lg:hidden">Annotate ↓</a>
-            <span className="hidden rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-slate-300 sm:inline-flex">{task.isSample ? "Practice" : rate > 0 ? formatUsd(rate) : "No rate"}</span>
+            <span className="hidden rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-slate-300 sm:inline-flex">{rate > 0 ? formatUsd(rate) : "Rate pending"}</span>
             <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.08em] ${meta.tone}`}>
               <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
               {meta.label}
@@ -177,7 +188,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
           {meta.status === "approved" && (
             <div className="rounded-xl border border-[#2ee6c8]/25 bg-[#2ee6c8]/[.07] p-4">
               <p className="flex items-center gap-2 text-sm font-semibold text-[#b9f7ec]"><span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full bg-[#2ee6c8] text-[11px] font-bold text-[#06211d]">✓</span> Work approved</p>
-              <p className="mt-2 text-xs leading-5 text-[#c8f5ee]">{task.payoutAmountUsd && task.payoutAmountUsd > 0 ? `${formatUsd(task.payoutAmountUsd)} was credited to your wallet when this ticket was approved.` : "This practice ticket was approved by QA. Practice work is unpaid."}</p>
+              <p className="mt-2 text-xs leading-5 text-[#c8f5ee]">{task.payoutAmountUsd && task.payoutAmountUsd > 0 ? `${formatUsd(task.payoutAmountUsd)} was credited to your wallet when this ticket was approved.` : "This ticket was approved by QA. The configured rate was recorded for settlement."}</p>
               {task.reviewerNote && <p className="mt-2 text-[11px] leading-5 text-[#a4ece3]">Reviewer note: {task.reviewerNote}</p>}
             </div>
           )}
@@ -212,7 +223,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             {task.description && <p className="mt-2 text-xs leading-6 text-slate-400">{task.description}</p>}
 
             <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-white/[.06] bg-[#081320] p-3 text-[11px]">
-              <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Budget</dt><dd className="mt-1 font-semibold text-white">{task.isSample ? "Practice" : rate > 0 ? formatUsd(rate) : "Not set"}</dd></div>
+              <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Budget</dt><dd className="mt-1 font-semibold text-white">{rate > 0 ? formatUsd(rate) : "Rate pending"}</dd></div>
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Due</dt><dd className="mt-1 text-slate-200">{formatDueDate(task.dueAt)}</dd></div>
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Program</dt><dd className="mt-1 truncate text-slate-200">{task.categoryName || "Research"}</dd></div>
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Tool</dt><dd className="mt-1 truncate text-slate-200">{work.tool}</dd></div>
@@ -265,7 +276,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[.07] px-4 py-3.5 sm:px-5">
               <div>
                 <p className="font-mono text-[9px] font-semibold uppercase tracking-[.18em] text-[#5fd9c9]">{work.tool}</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">{readOnly ? "Submission preview — read only" : task.requiresUpload ? "Complete the annotation and attach the required file." : "All annotations are saved with your submission."}</p>
+              <p className="mt-0.5 text-[11px] text-slate-500">{readOnly ? "Submission preview — read only" : task.requiresUpload ? "Complete the annotation and attach the required file." : "All annotations are saved with your submission. Press Ctrl/Cmd + Enter to submit."}</p>
               </div>
               <div className="flex items-center gap-2">
                 {task.sourceText && <span className="rounded-md border border-white/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[.1em] text-slate-500">{task.sourceText.split(/\s+/).filter(Boolean).length} words</span>}
@@ -337,7 +348,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate font-mono text-[9px] uppercase tracking-[.12em] text-slate-500">{ticketCode(task.projectCode, task.assignmentId)}</p>
-              <p className="text-xs font-semibold text-white">{task.isSample ? "Practice ticket" : rate > 0 ? formatUsd(rate) : "No rate"}</p>
+              <p className="text-xs font-semibold text-white">{rate > 0 ? formatUsd(rate) : "Rate pending"}</p>
             </div>
             <button type="button" onClick={submit} disabled={submitting} aria-busy={submitting} className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#2ee6c8] px-5 py-3 text-sm font-semibold text-[#06211d] disabled:opacity-50">{submitting ? "Submitting…" : meta.status === "revision" ? "Resubmit" : "Submit work"}</button>
           </div>

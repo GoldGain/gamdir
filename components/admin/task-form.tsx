@@ -181,10 +181,6 @@ export function TaskFormFields({ categories, defaults = EMPTY }: { categories: {
         </label>
       </section>
 
-      <label className="flex items-start gap-2.5 rounded-xl border border-white/[.07] bg-[#081320] px-4 py-3 text-xs leading-5 text-slate-300">
-        <input type="checkbox" name="is_sample" defaultChecked={defaults.is_sample} className="mt-0.5 h-4 w-4 accent-[#2ee6c8]" />
-        <span><span className="font-medium text-white">Practice-only task.</span> Practice tickets are unpaid and excluded from wallet payouts. Leave unchecked for real research work with a rate.</span>
-      </label>
     </div>
   );
 }
@@ -239,7 +235,7 @@ export function ImportTasksDialog({ categories }: { categories: { id: string; na
     return trimmed.startsWith("[") || trimmed.startsWith("{") ? tasksFromJson(trimmed) : tasksFromCsv(trimmed, categories);
   }, [text, categories]);
 
-  const template = "title,description,instructions,category,work_type,pay_rate_usd,tier_requirement,media_url,source_text,label_set,requires_upload,is_sample\n\"Bounding-box QA — delivery scenes\",\"Annotate vehicles and pedestrians\",\"1. Read the brief.\n2. Draw one box per instance.\n3. Submit.\",Image Annotation,image,1.50,1,https://example.com/scene.jpg,,\"VEHICLE;PERSON\",false,false";
+  const template = "title,description,instructions,category,work_type,pay_rate_usd,tier_requirement,media_url,source_text,label_set,requires_upload\n\"Bounding-box QA — delivery scenes\",\"Annotate vehicles and pedestrians\",\"1. Read the brief.\n2. Draw one box per instance.\n3. Submit.\",Image Annotation,image,8.00,1,https://example.com/scene.jpg,,\"VEHICLE;PERSON\",false";
 
   return (
     <>
@@ -260,7 +256,7 @@ export function ImportTasksDialog({ categories }: { categories: { id: string; na
             CSV or JSON
             <textarea value={text} onChange={(event) => setText(event.target.value)} rows={10} placeholder='Paste rows here, or use the template.' className={`${fieldClass} font-mono text-[11px] leading-5`} />
           </label>
-          <p className="text-[10px] leading-5 text-slate-500">CSV columns: title, description, instructions, category, work_type, pay_rate_usd, tier_requirement, media_url, source_text, label_set (semicolon-separated), requires_upload, is_sample. For image/audio/video tasks, media_url is required; for text tasks, source_text is required.</p>
+          <p className="text-[10px] leading-5 text-slate-500">CSV columns: title, description, instructions, category, work_type, pay_rate_usd, tier_requirement, media_url, source_text, label_set (semicolon-separated), requires_upload. Every imported ticket is a paid research assignment.</p>
 
           {parsed.errors.length > 0 && (
             <ul role="alert" className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-rose-300/25 bg-rose-400/[.07] px-3 py-2 text-[11px] text-rose-100">
@@ -269,7 +265,7 @@ export function ImportTasksDialog({ categories }: { categories: { id: string; na
           )}
           {parsed.tasks.length > 0 && (
             <div className="overflow-hidden rounded-lg border border-white/[.08]">
-              <div className="flex items-center justify-between bg-white/[.03] px-3 py-2 text-[11px] text-slate-400"><span>{parsed.tasks.length} ticket{parsed.tasks.length === 1 ? "" : "s"} ready</span><span>{parsed.tasks.filter((task) => !task.is_sample).length} paid</span></div>
+              <div className="flex items-center justify-between bg-white/[.03] px-3 py-2 text-[11px] text-slate-400"><span>{parsed.tasks.length} paid ticket{parsed.tasks.length === 1 ? "" : "s"} ready</span><span>QA payout enabled</span></div>
               <ul className="divide-y divide-white/[.06]">
                 {parsed.tasks.slice(0, 5).map((task, index) => (
                   <li key={`${task.title}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 text-[11px]">

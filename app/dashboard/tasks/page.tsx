@@ -55,7 +55,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
   const rejected = decorated.filter((item) => item.status === "rejected");
   const cancelled = decorated.filter((item) => item.status === "cancelled");
   const shown = view === "active" ? active : view === "review" ? review : view === "approved" ? approved : view === "rejected" ? rejected : [...active, ...review, ...approved, ...rejected, ...cancelled];
-  const earned = approved.reduce((sum, item) => sum + (item.ticket.is_sample ? 0 : Number(item.ticket.pay_rate_usd)), 0);
+  const earned = approved.reduce((sum, item) => sum + Number(item.ticket.pay_rate_usd), 0);
   const wallet = Number(profile.wallet_balance_usd ?? 0);
   const counts: Record<View, number> = { all: tickets.length, active: active.length, review: review.length, approved: approved.length, rejected: rejected.length };
 
@@ -161,7 +161,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
           )}
         </section>
 
-        <p className="mt-10 text-center text-[11px] leading-5 text-slate-600">Payment is released only after QA approval. Practice tickets are unpaid. <Link href="/trust" className="text-slate-400 underline underline-offset-4">Read the contributor terms</Link>.</p>
+        <p className="mt-10 text-center text-[11px] leading-5 text-slate-600">Payment is released only after QA approval and recorded in the wallet ledger. <Link href="/trust" className="text-slate-400 underline underline-offset-4">Read the contributor terms</Link>.</p>
       </div>
     </main>
   );

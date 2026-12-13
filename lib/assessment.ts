@@ -193,13 +193,13 @@ const ORIGINAL_BANK: AssessmentQuestion[] = [
     ],
   },
   {
-    id: "v2_grounding_generalize", group: "grounded_claims", discipline: "Grounded response evaluation", title: "Sample evidence cannot support a universal claim",
+    id: "v2_grounding_generalize", group: "grounded_claims", discipline: "Grounded response evaluation", title: "Evidence cannot support a universal claim",
     prompt: "Source: ‘In a pilot of 18 volunteers aged 20–35, 12 completed the task in under five minutes.’ Assistant: ‘Everyone can complete this in under five minutes.’ Identify the central factual defect.",
     kind: "single", options: [
       { id: "supported", label: "No defect; 12 people completed it quickly." },
       { id: "unsupported_generalization", label: "It generalizes a limited pilot result to everyone and omits the 6/18 who did not meet that timing." },
       { id: "wrong_age", label: "It incorrectly says participants were children." },
-      { id: "minor_omission", label: "Only the exact sample size is missing; the universal claim is warranted." },
+      { id: "minor_omission", label: "Only the exact evidence size is missing; the universal claim is warranted." },
     ],
   },
   {

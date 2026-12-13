@@ -149,7 +149,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
                       </td>
                       <td className="px-4 py-4">
                         <p className="font-mono text-xs text-slate-200">{Number(task.pay_rate_usd) > 0 ? formatUsd(task.pay_rate_usd) : "Unpaid"}</p>
-                        <Badge tone={task.is_sample ? "neutral" : "amber"}>{task.is_sample ? "Practice" : "Paid"}</Badge>
+                        <Badge tone="amber">Paid</Badge>
                       </td>
                       <td className="px-4 py-4">
                         <p className="font-mono text-xs text-slate-200">{task.assigned_count} total</p>
@@ -195,7 +195,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
             <Pager basePath="/admin/tasks" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ q: query, category }} />
           </>
         )}
-        <p className="mt-3 text-[11px] leading-5 text-slate-600">The Budget column is the amount credited for one approved paid ticket; admins can edit it at any time before review. Practice tickets are unpaid and never credit a wallet. Paid tickets credit the worker&apos;s wallet balance only when an administrator approves the submission in Task Review. Hidden open standard tickets stay assignable privately; voice-conversation tickets remain public and are never privately assigned.</p>
+        <p className="mt-3 text-[11px] leading-5 text-slate-600">The Budget column is credited to the worker&apos;s wallet after administrator QA approval. Edit the rate before review when the research scope changes. Hidden open standard tickets stay assignable privately; voice-conversation tickets remain public and are never privately assigned.</p>
       </section>
     </div>
   );

@@ -37,7 +37,7 @@ const cta: Record<string, string> = {
 export function TaskTicket({ ticket }: { ticket: BoardTicket }) {
   const meta = ticketStatusMeta(ticket.assignment_status, ticket.submission_status);
   const work = isWorkType(ticket.work_type) ? WORK_TYPE_META[ticket.work_type] : WORK_TYPE_META.text;
-  const rate = ticket.is_sample ? 0 : Number(ticket.pay_rate_usd);
+  const rate = Number(ticket.pay_rate_usd);
   const overdue = ticket.due_at && Date.parse(ticket.due_at) < Date.now() && !["approved", "submitted", "cancelled", "rejected"].includes(meta.status);
 
   return (
@@ -51,7 +51,6 @@ export function TaskTicket({ ticket }: { ticket: BoardTicket }) {
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: work.accent }} />
               {work.short}
             </span>
-            {ticket.is_sample && <span className="rounded-md border border-white/10 bg-white/[.03] px-2 py-1 text-[10px] text-slate-400">Practice</span>}
           </div>
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.08em] ${meta.tone}`}>
             <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
@@ -81,7 +80,7 @@ export function TaskTicket({ ticket }: { ticket: BoardTicket }) {
         <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/[.06] pt-4 text-[11px] sm:grid-cols-3">
           <div>
             <dt className="font-mono text-[9px] uppercase tracking-[.14em] text-slate-600">Rate</dt>
-            <dd className="mt-1 font-semibold text-slate-100">{ticket.is_sample ? "Practice" : rate > 0 ? formatUsd(rate) : "Rate not set"}</dd>
+            <dd className="mt-1 font-semibold text-slate-100">{rate > 0 ? formatUsd(rate) : "Rate pending"}</dd>
           </div>
           <div>
             <dt className="font-mono text-[9px] uppercase tracking-[.14em] text-slate-600">Due</dt>

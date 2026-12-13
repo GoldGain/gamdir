@@ -96,7 +96,7 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
   return (
     <div className="space-y-6">
       {query.error && <AdminNotice key={`error-${query.error}`} error message={adminErrorCopy[query.error] ?? "The review operation was not completed."} />}
-      {query.updated === "approved" && <AdminNotice key="approved" error={false} message={Number(query.amount ?? 0) > 0 ? `Work approved. ${formatUsd(Number(query.amount))} was credited to ${worker.name || worker.email}'s wallet.` : "Practice work approved. No payment was credited."} />}
+      {query.updated === "approved" && <AdminNotice key="approved" error={false} message={`Work approved. ${formatUsd(Number(query.amount ?? rate))} was credited to ${worker.name || worker.email}'s wallet.`} />}
       {query.updated === "rejected" && <AdminNotice key="rejected" error={false} message="Task rejected permanently. The worker cannot reopen or resubmit this ticket." />}
 
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -106,14 +106,13 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
             <span aria-hidden="true" className="text-slate-700">/</span>
             <span className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">{ticketCode(task.project_code, submission.assignment_id)}</span>
             <Badge tone={STATUS_TONE[submission.status] ?? "neutral"}>{STATUS_LABEL[submission.status] ?? submission.status}</Badge>
-            {task.is_sample && <Badge tone="neutral">Practice</Badge>}
           </div>
           <h1 className="mt-2 max-w-3xl text-2xl font-semibold leading-tight tracking-[-.03em] text-white sm:text-[30px]">{task.title}</h1>
           <p className="mt-2 text-xs text-slate-500">{task.category_name ?? "General"} · submitted {formatDateTime(submission.submitted_at)} · assignment {assignment.status.replace(/_/g, " ")}</p>
         </div>
         <div className="rounded-xl border border-white/[.08] bg-[#0f1d2e] px-4 py-3 text-right">
           <p className="font-mono text-[9px] uppercase tracking-[.14em] text-slate-500">Ticket rate</p>
-          <p className="mt-1 font-mono text-xl text-white">{task.is_sample ? "Practice" : rate > 0 ? formatUsd(rate) : "Unpaid"}</p>
+          <p className="mt-1 font-mono text-xl text-white">{rate > 0 ? formatUsd(rate) : "Rate pending"}</p>
           <p className="mt-0.5 text-[10px] text-slate-500">Wallet balance {formatUsd(walletBalance)}</p>
         </div>
       </header>
@@ -144,12 +143,12 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
                   <input type="hidden" name="submission_id" value={submission.id} />
                   <input type="hidden" name="decision" value="approved" />
                   <p className="text-sm font-semibold text-[#c8f5ee]">Approve & pay</p>
-                  <p className="mt-1 text-[11px] leading-5 text-[#a4ece3]">{task.is_sample ? "Practice ticket — approval closes the assignment without a wallet credit." : `${rate > 0 ? formatUsd(rate) : "The configured rate"} is credited to the worker's wallet immediately and written to the wallet ledger.`}</p>
+                  <p className="mt-1 text-[11px] leading-5 text-[#a4ece3]">{`${rate > 0 ? formatUsd(rate) : "The configured rate"} is credited to the worker's wallet immediately and written to the wallet ledger.`}</p>
                   <label className="mt-3 block text-[11px] text-[#c8f5ee]">
                     Approval note (optional)
                     <textarea name="reviewer_note" rows={2} maxLength={1200} placeholder="Quality notes shared with the worker." className={fieldClass} />
                   </label>
-                  <SubmitButton className={`${primaryButton} mt-3 w-full`} pendingLabel="Approving…">{task.is_sample ? "Approve practice work" : `Approve & pay ${rate > 0 ? formatUsd(rate) : ""}`}</SubmitButton>
+                  <SubmitButton className={`${primaryButton} mt-3 w-full`} pendingLabel="Approving…">Approve & pay {rate > 0 ? formatUsd(rate) : ""}</SubmitButton>
                 </form>
                 <form action={reviewTaskSubmission} className="rounded-xl border border-rose-300/20 bg-rose-400/[.04] p-4">
                   <input type="hidden" name="submission_id" value={submission.id} />

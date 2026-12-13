@@ -45,7 +45,7 @@ export async function taskDetailsResponse(taskId: string, dependencies: TaskAcce
     const isPublicAndOpen = task.status === "open" && task.marketplace_visible;
     if (!isPublicAndOpen && !task.assignment_owned) return reply({ code: "NOT_FOUND" }, 404);
     if (typeof task.is_sample !== "boolean") return reply({ code: "UNAVAILABLE" }, 503);
-    // Sample seed rows have legacy tiers, but their synthetic rates are never exposed.
+    // Compatibility rows may retain legacy tiers; active paid listings still enforce their live tier.
     if (!task.is_sample) {
       if (!Number.isSafeInteger(task.tier_requirement) || task.tier_requirement < 0) return reply({ code: "UNAVAILABLE" }, 503);
       if (tier < task.tier_requirement) return reply({ code: "TIER_REQUIRED" }, 403);
