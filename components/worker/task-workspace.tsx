@@ -30,6 +30,7 @@ import { EvidenceUploader } from "@/components/worker/evidence-uploader";
 import PolygonAnnotator from "@/components/worker/polygon-annotator";
 import KeypointAnnotator from "@/components/worker/keypoint-annotator";
 import LidarViewer, { type LidarBox, type LidarPoint } from "@/components/worker/lidar-viewer";
+import { FormattedText } from "@/components/formatted-text";
 
 const ImageAnnotator = dynamic(() => import("@/components/worker/image-annotator"), {
   ssr: false,
@@ -220,7 +221,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
               <span className="font-mono text-[9px] uppercase tracking-[.1em] text-slate-600">v1.0</span>
             </div>
             <h2 className="mt-2 text-lg font-semibold leading-snug tracking-[-.02em]">{task.title}</h2>
-            {task.description && <p className="mt-2 text-xs leading-6 text-slate-400">{task.description}</p>}
+            {task.description && <div className="mt-2"><FormattedText text={task.description} className="text-xs leading-6 text-slate-400" /></div>}
 
             <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-white/[.06] bg-[#081320] p-3 text-[11px]">
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Budget</dt><dd className="mt-1 font-semibold text-white">{rate > 0 ? formatUsd(rate) : "Rate pending"}</dd></div>
@@ -239,7 +240,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
                     <span aria-hidden="true" className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border border-[#2ee6c8]/30 bg-[#2ee6c8]/[.06] font-mono text-[9px] font-bold text-[#8bf1e2]">{index + 1}</span>
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-slate-100">{step.title}</p>
-                      <p className="mt-0.5 whitespace-pre-line break-words text-[11px] leading-5 text-slate-400">{step.body}</p>
+                      <div className="mt-0.5 break-words"><FormattedText text={step.body} className="text-[11px] leading-5 text-slate-400" /></div>
                     </div>
                   </li>
                 ))}

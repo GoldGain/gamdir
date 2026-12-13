@@ -11,6 +11,7 @@ import { Badge, Card, fieldClass, formatDateTime, primaryButton, secondaryButton
 import { SubmitButton } from "@/components/admin/dialog";
 import AdminNotice from "../../notice";
 import WorkPreview, { type PreviewEvidence } from "@/components/admin/work-preview";
+import { FormattedText } from "@/components/formatted-text";
 
 export const metadata: Metadata = { title: "Submission review", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
@@ -193,12 +194,12 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
 
           <Card className="p-4">
             <p className="font-mono text-[9px] uppercase tracking-[.14em] text-slate-500">Task brief</p>
-            {task.description && <p className="mt-2 text-[11px] leading-5 text-slate-400">{task.description}</p>}
+            {task.description && <div className="mt-2"><FormattedText text={task.description} className="text-[11px] leading-5 text-slate-400" /></div>}
             <ol className="mt-3 space-y-2.5">
               {steps.map((step, index) => (
                 <li key={`${step.title}-${index}`} className="flex gap-2.5">
                   <span aria-hidden="true" className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-[#2ee6c8]/30 font-mono text-[8px] font-bold text-[#8bf1e2]">{index + 1}</span>
-                  <div className="min-w-0 text-[11px] leading-5"><p className="font-medium text-slate-200">{step.title}</p><p className="whitespace-pre-line text-slate-500">{step.body}</p></div>
+                  <div className="min-w-0 text-[11px] leading-5"><p className="font-medium text-slate-200">{step.title}</p><FormattedText text={step.body} className="text-slate-500" /></div>
                 </li>
               ))}
               {steps.length === 0 && <li className="text-[11px] text-slate-500">No instructions attached.</li>}

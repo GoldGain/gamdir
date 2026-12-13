@@ -60,7 +60,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
       p_limit: PAGE_SIZE,
     }),
     db.from("gamdir_categories").select("id,name").order("name").limit(200),
-    db.rpc("search_gamdir_workers", { p_admin_id: userId, p_query: null, p_limit: 200 }),
+    db.rpc("search_gamdir_workers", { p_admin_id: userId, p_query: null, p_limit: 500 }),
     db.from("gamdir_tasks").select("id", { count: "exact", head: true }).eq("status", "open"),
     db.from("gamdir_tasks").select("id", { count: "exact", head: true }).eq("status", "archived"),
     db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }),
@@ -82,7 +82,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
       <PageHeader
         eyebrow="Work / Task library"
         title="Task library"
-        description="Author the exact brief, tool surface, label set and pay rate each worker receives. Publish standard tickets to the marketplace or assign them privately to verified workers; every submission lands in the review queue before payment."
+        description="Author the exact brief, tool surface, label set and pay rate each worker receives. Publish standard tickets to the marketplace or assign them privately to any approved or verified worker; every submission lands in the review queue before payment."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ImportTasksDialog categories={categories} />
@@ -103,7 +103,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
           <p className="mt-1 text-[10px] text-slate-500 group-hover:text-slate-300">Open the Task Review queue →</p>
         </Link>
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Archived</p><p className="mt-2 font-mono text-2xl text-white">{archivedResult.error ? "—" : archivedResult.count ?? 0}</p></Card>
-        <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Assignments</p><p className="mt-2 font-mono text-2xl text-white">{assignedResult.error ? "—" : assignedResult.count ?? 0}</p><p className="mt-1 text-[10px] text-slate-500">{workersResult.error ? "—" : workers.length} verified workers</p></Card>
+        <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Assignments</p><p className="mt-2 font-mono text-2xl text-white">{assignedResult.error ? "—" : assignedResult.count ?? 0}</p><p className="mt-1 text-[10px] text-slate-500">{workersResult.error ? "—" : workers.length} approved / verified workers</p></Card>
       </section>
 
       <section id="tasks" className="scroll-mt-24">

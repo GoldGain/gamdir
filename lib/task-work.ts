@@ -48,9 +48,46 @@ export function ticketCode(projectCode: string | null | undefined, assignmentId:
   return `GD-${assignmentId.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
 }
 
+/**
+ * Turns stored instruction text into display-ready text.
+ * Older admin imports stored the two characters "\" and "n" instead of a line break,
+ * which made every brief look like "1. Read the brief.\n2. Apply labels". Normalising
+ * here (and in the seed migration) keeps legacy rows readable without rewriting copy.
+ */
+export function normalizeInstructionText(value: string | null | undefined): string {
+  return (value ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\\r\\n/g, "\n")
+    .replace(/\\n/g, "\n")
+    .replace(/\\r/g, "\n")
+    .replace(/\\t/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export type InstructionBlock = { type: "paragraph" | "bullet" | "numbered"; text: string };
+
+/** Splits a paragraph or list into renderable blocks for the brief and task descriptions. */
+export function instructionBlocks(value: string | null | undefined): InstructionBlock[] {
+  const text = normalizeInstructionText(value);
+  if (!text) return [];
+  const blocks: InstructionBlock[] = [];
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const bullet = line.match(/^[-*•]\s+(.*)$/);
+    if (bullet) { blocks.push({ type: "bullet", text: bullet[1].trim() }); continue; }
+    const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+    if (numbered) { blocks.push({ type: "numbered", text: numbered[1].trim() }); continue; }
+    blocks.push({ type: "paragraph", text: line });
+  }
+  return blocks;
+}
+
 /** Splits admin-authored instructions into scannable steps without inventing content. */
 export function instructionSteps(instructions: string | null | undefined): { title: string; body: string }[] {
-  const text = (instructions ?? "").trim();
+  const text = normalizeInstructionText(instructions);
   if (!text) return [];
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const numbered = lines.filter((line) => /^(\d+[.)]|[-*•])\s+/.test(line));

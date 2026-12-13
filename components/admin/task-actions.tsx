@@ -13,6 +13,8 @@ export type AssignableWorker = {
   certificate_id: string | null;
   assessment_score: number | null;
   active_assignments: number;
+  qualified: boolean;
+  identity_status: string | null;
 };
 
 export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, workers }: {
@@ -54,7 +56,7 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
           <div>
             <div className="flex flex-wrap items-end justify-between gap-2">
               <label className="flex-1 text-xs text-slate-300">
-                Search verified workers
+                Search approved or verified workers
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -63,18 +65,18 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
                   autoComplete="off"
                 />
               </label>
-              <span className="pb-2.5 font-mono text-[10px] uppercase tracking-[.12em] text-slate-500">{filtered.length} verified</span>
+              <span className="pb-2.5 font-mono text-[10px] uppercase tracking-[.12em] text-slate-500">{filtered.length} available</span>
             </div>
 
-            <div role="radiogroup" aria-label="Verified workers" className="mt-3 max-h-72 space-y-1 overflow-y-auto rounded-xl border border-white/[.07] bg-[#081320] p-2">
+            <div role="radiogroup" aria-label="Approved or verified workers" className="mt-3 max-h-72 space-y-1 overflow-y-auto rounded-xl border border-white/[.07] bg-[#081320] p-2">
               {filtered.length === 0 ? (
                 <div className="px-3 py-8 text-center text-xs leading-5 text-slate-500">
                   {workers.length === 0 ? (
                     <>
-                      No worker has completed both approvals yet, so there is nobody to assign this task to.
+                      No worker has been approved or verified yet, so there is nobody to assign this task to.
                       <Link href="/admin/verification" className="mt-2 block text-[#8bf1e2] hover:underline">Open the verification queue →</Link>
                     </>
-                  ) : "No verified worker matches that search."}
+                  ) : "No approved or verified worker matches that search."}
                 </div>
               ) : filtered.map((worker) => (
                 <label key={worker.user_id} className={`flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 transition ${selected === worker.user_id ? "bg-[#2ee6c8]/[.08]" : "hover:bg-white/[.03]"}`}>
@@ -82,8 +84,11 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-white">{worker.display_name || "Name not provided"}</span>
                     <span className="block truncate text-[11px] text-slate-400">{worker.email}</span>
-                    <span className="mt-1 block font-mono text-[10px] text-slate-500">
-                      {worker.certificate_id ? `Cert ${worker.certificate_id}` : "No certificate ID"} · Score {worker.assessment_score == null ? "—" : `${worker.assessment_score}/10`} · {worker.active_assignments} active
+                    <span className="mt-1 flex flex-wrap items-center gap-x-1.5 font-mono text-[10px] text-slate-500">
+                      <span className={`rounded border px-1.5 py-0.5 ${worker.qualified ? "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.08] text-[#8bf1e2]" : "border-amber-300/30 bg-amber-300/[.08] text-amber-100"}`}>
+                        {worker.qualified ? "Fully qualified" : `Approved · ${worker.identity_status ?? "verified"}`}
+                      </span>
+                      <span>{worker.certificate_id ? `Cert ${worker.certificate_id}` : "No certificate ID"} · Score {worker.assessment_score == null ? "—" : `${worker.assessment_score}/10`} · {worker.active_assignments} active</span>
                     </span>
                   </span>
                 </label>
