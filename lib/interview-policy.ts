@@ -145,7 +145,7 @@ export function normalizeAudioType(type: string | undefined) {
 
 export function statusCopy(status: InterviewStatus | null | undefined, rejectionReason?: string | null) {
   if (status === "approved") {
-    return { title: "Voice interview approved", detail: "Your interview is approved and document upload is unlocked. Continue with documents, then the written assessment.", tone: "green" as const };
+    return { title: "Voice interview approved", detail: "Your interview is approved and document upload is unlocked. Continue with your Certificate and Resume for administrator review.", tone: "green" as const };
   }
   if (status === "pending_review") {
     return { title: "Interview submitted", detail: "This legacy attempt is with the review team. Interviews scoring 40/100 or higher are normally approved automatically.", tone: "amber" as const };

@@ -30,7 +30,6 @@ const journey = [
   { label: "Interview result", href: "/dashboard/interview" },
   { label: "Documents", href: "/dashboard/verify" },
   { label: "Document review", href: "/dashboard/verify" },
-  { label: "Assessment", href: "/dashboard/assessment" },
   { label: "Task access", href: "/dashboard/tasks" },
 ];
 

@@ -106,7 +106,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
         </Card>
 
         <Card className="p-5">
-          <SectionHeader eyebrow="Automatic grading" title="Assessment outcomes" detail="A score of 8/10 or higher is automatically approved; failures receive a 24-hour cooldown." action={<Badge tone="green">No admin decision</Badge>} />
+          <SectionHeader eyebrow="Qualification" title="Document reviews" detail="Voice interviews decide automatically at the 40/100 pass mark; administrators approve submitted documents." action={<Badge tone="green">Manual review</Badge>} />
           {assessmentResults.error ? <p className="text-xs text-rose-200">Assessment outcomes could not be loaded.</p> : assessments.length === 0 ? (
             <Empty title="No assessment attempts yet">Passing scores are approved by the system when submitted.</Empty>
           ) : (

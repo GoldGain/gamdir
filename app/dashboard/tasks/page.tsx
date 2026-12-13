@@ -36,14 +36,12 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
   const profile = profileResult.data;
   const qualification = await getWorkerQualification(userId, Number(profile.tier_level ?? 0));
   if (!qualification.qualified && !qualification.manualOverride && profile.role !== "admin") {
-    const [interview, documents, written] = await Promise.all([
+    const [interview, documents] = await Promise.all([
       db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }),
       db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
-      db.rpc("gamdir_written_assessment_is_approved", { p_user_id: userId }),
     ]);
     if (interview.error || interview.data !== true) redirect("/dashboard/interview");
     if (documents.error || !documents.data) redirect("/dashboard/verify");
-    if (written.error || written.data !== true) redirect("/dashboard/assessment");
     redirect("/dashboard");
   }
   const tickets = (boardResult.data ?? []) as BoardTicket[];

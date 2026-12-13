@@ -87,7 +87,7 @@ test("legacy tier alone cannot show the request form but method, balance, and hi
   const page = await renderPage({ tier: 1, qualification: false });
   assert.equal(page.requestPresent, false);
   assert.equal(page.methodPresent, true);
-  assert.match(page.text, /Approved documents and an approved passing assessment/);
+  assert.match(page.text, /approved voice interview and approved documents/);
   assert.match(page.text, /\$100\.00/);
   assert.match(page.text, /synthetic-reference/);
 });

@@ -72,8 +72,8 @@ export function renderAccountBannedEmail(): RenderedEmail {
 export function renderDocumentApprovedEmail(input: { workerName: string | null }): RenderedEmail {
   const greeting = input.workerName ? `Hi ${input.workerName},` : "Hi,";
   const subject = "Congratulations! Your Gamdir Documents are Approved.";
-  const text = `${greeting} your documents have been successfully verified. You can now log in to your Gamdir dashboard to take your 10-question assessment.`;
-  const html = shell("Your documents are approved", paragraph(`${greeting} your documents have been successfully verified. You can now log in to your Gamdir dashboard to take your 10-question assessment.`), { href: DASHBOARD_URL, label: "Open my dashboard" });
+  const text = `${greeting} your documents have been successfully approved. You can now log in to your Gamdir dashboard to access eligible paid research tasks.`;
+  const html = shell("Your documents are approved", paragraph(`${greeting} your documents have been successfully approved. You can now log in to your Gamdir dashboard to access eligible paid research tasks.`), { href: DASHBOARD_URL, label: "Open my dashboard" });
   return { subject, html, text };
 }
 

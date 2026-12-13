@@ -65,7 +65,7 @@ export default async function VerificationQueuePage({ searchParams }: { searchPa
       <PageHeader
         eyebrow="Operations / Verification queue"
         title="Document review"
-        description="Each row is one applicant's certificate and resume. Approving documents unlocks the assessment — it never unlocks tasks on its own."
+        description="Each row is one applicant's certificate and resume. Approving documents unlocks task access once the voice interview has passed."
       />
 
       {params.error && <AdminNotice key={`error-${params.error}`} error message={adminErrorCopy[params.error] ?? "The document decision was not completed."} />}

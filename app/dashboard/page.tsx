@@ -46,18 +46,16 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const tier = Number(profile.tier_level ?? 0);
   const qualification = await getWorkerQualification(userId, tier);
   const latestInterview = await getLatestInterview(userId);
-  // Strict order: interview -> interview review -> documents -> document review -> assessment -> tasks.
+  // Strict order: voice interview -> documents -> document review -> tasks.
   if (!qualification.unavailable && !latestInterview.error && profile.role !== "admin" && !qualification.qualified && !qualification.manualOverride) {
     if (latestInterview.record?.status !== "approved") redirect("/dashboard/interview");
     if (qualification.document?.status !== "approved") redirect("/dashboard/verify");
-    if (!qualification.writtenQualified) redirect("/dashboard/assessment");
   }
   const document = documentResult.data;
   const steps = qualificationSteps({
     document: qualification.document,
     attempt: qualification.attempt,
     qualified: qualification.qualified,
-    writtenApproved: qualification.writtenQualified,
     interview: latestInterview.record ? {
       status: latestInterview.record.status,
       score: latestInterview.record.overall_score,
@@ -93,7 +91,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div><p className="text-[10px] font-semibold uppercase tracking-[.19em] text-[#7edfcf]">Contributor workspace <span className="mx-2 text-slate-600">/</span> Overview</p><h1 className="mt-3 text-3xl font-semibold tracking-[-.04em] sm:text-4xl">Your workspace, at a glance.</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">Explore public training briefs, track your qualification, and manage your payout preferences in one place.</p></div>
         <Link href="#marketplace" className="inline-flex items-center gap-4 rounded-lg bg-[#5be0cd] px-5 py-3 text-sm font-semibold text-[#09211e] transition hover:bg-[#91f1e2]">Explore training briefs <span aria-hidden="true">↗</span></Link>
       </div>
-      {(verifiedParam || interviewParam === "approved") && qualification.qualified && <p role="status" className="mt-6 rounded-xl border border-[#5be0cd]/20 bg-[#5be0cd]/[.06] p-4 text-sm text-[#a4ece3]">Your voice interview, documents and written assessment are approved. You can now open eligible briefs.</p>}
+      {(verifiedParam || interviewParam === "approved") && qualification.qualified && <p role="status" className="mt-6 rounded-xl border border-[#5be0cd]/20 bg-[#5be0cd]/[.06] p-4 text-sm text-[#a4ece3]">Your voice interview and documents are approved. You can now open eligible briefs.</p>}
 
 
       {rejectedReason && <div className="mt-6"><RejectionBanner reason={rejectedReason} /></div>}
@@ -109,7 +107,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_280px]">
         <section className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5 sm:p-6" aria-label="Application progress">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Six steps to task access</h2><p className="mt-1 text-xs text-slate-500">Start with the AI voice interview, which is scored automatically (40/100 passes), then upload your documents and pass the 8/10 written assessment to unlock tasks.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Four steps to task access</h2><p className="mt-1 text-xs text-slate-500">Start with the AI voice interview. A score of 40/100 or higher unlocks document upload; administrator approval of both documents unlocks tasks.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
           <div className="mt-5"><ProgressTracker steps={steps} /></div>
         </section>
         <WorkerRail qualification={qualification} nextHref={qualification.qualified ? "#marketplace" : nextStep?.href ?? "/dashboard/verify"} nextLabel={qualification.qualified ? "Open marketplace" : nextStep?.cta ?? "Continue qualification"} />

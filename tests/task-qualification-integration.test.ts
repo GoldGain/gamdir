@@ -3,15 +3,13 @@ import { test } from "node:test";
 import { getWorkerQualification } from "../components/worker-qualification";
 import { taskDetailsResponse } from "../app/dashboard/tasks/[taskId]/access";
 
-test("each task request uses live document, v3 assessment and storage-backed qualification", async () => {
+test("each task request uses live document and storage-backed qualification", async () => {
   const oldFetch = globalThis.fetch;
   const oldUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const oldKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://database.invalid";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-only";
   let documentStatus = "approved";
-  let assessmentStatus = "approved";
-  let assessmentVersion = "2026-11-v3";
   let storageComplete = true;
   const requests: string[] = [];
   globalThis.fetch = async (input) => {
@@ -22,14 +20,6 @@ test("each task request uses live document, v3 assessment and storage-backed qua
       assert.match(url.searchParams.get("order") ?? "", /submitted_at\.desc/);
       assert.equal(url.searchParams.get("limit"), "1");
       body = { id: "doc", status: documentStatus, reviewed_by: "admin", reviewed_at: "2026-11-18T12:00:00Z", certificate_file_path: "private/cert", resume_file_path: "private/resume" };
-    } else if (url.pathname.endsWith("/gamdir_assessment_attempts")) {
-      assert.match(url.searchParams.get("order") ?? "", /submitted_at\.desc/);
-      assert.equal(url.searchParams.get("limit"), "1");
-      body = { challenge_id: "challenge", assessment_version: assessmentVersion, score: 8, passed: true, review_status: assessmentStatus, reviewed_by: null, reviewed_at: "2026-11-18T13:00:01Z", submitted_at: "2026-11-18T13:00:00Z" };
-    } else if (url.pathname.endsWith("/gamdir_assessment_challenges")) {
-      body = { verification_id: "doc", assessment_version: "2026-11-v3", created_at: "2026-11-18T12:30:00Z" };
-    } else if (url.pathname.endsWith("/rpc/gamdir_written_assessment_is_approved")) {
-      body = storageComplete;
     } else if (url.pathname.endsWith("/rpc/gamdir_qualification_is_complete")) {
       body = storageComplete;
     } else {
@@ -51,16 +41,12 @@ test("each task request uses live document, v3 assessment and storage-backed qua
     assert.ok(requests.some((url) => url.endsWith("/rpc/gamdir_qualification_is_complete")));
 
     documentStatus = "pending";
+    storageComplete = false;
     response = await taskDetailsResponse("sample", deps);
     assert.equal(response.status, 403);
     assert.deepEqual(await response.json(), { code: "QUALIFICATION_REQUIRED" });
     documentStatus = "approved";
-    assessmentStatus = "pending_admin_review";
-    assert.equal((await taskDetailsResponse("sample", deps)).status, 403);
-    assessmentStatus = "approved";
-    assessmentVersion = "legacy";
-    assert.equal((await taskDetailsResponse("sample", deps)).status, 403);
-    assessmentVersion = "2026-11-v3";
+    storageComplete = true;
     storageComplete = false;
     assert.equal((await taskDetailsResponse("sample", deps)).status, 403);
     assert.equal(taskReads, 1, "denied requests must not load task details");

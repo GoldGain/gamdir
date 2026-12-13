@@ -33,7 +33,7 @@ export function assignmentEligibility(input: AssignmentEligibilityInput): { ok: 
   if (!input.workerStatus) return { ok: false, reason: "That worker account could not be found." };
   if (input.workerStatus !== "active") return { ok: false, reason: "That account is banned and cannot receive tasks." };
   if (input.workerRole === "admin") return { ok: false, reason: "Administrator accounts cannot be assigned worker tasks." };
-  if (!input.workerQualified) return { ok: false, reason: "That worker has not completed interview, document and assessment approval." };
+  if (!input.workerQualified) return { ok: false, reason: "That worker has not completed voice interview and document approval." };
   return { ok: true, reason: null };
 }
 
@@ -57,7 +57,7 @@ export function formatDueDate(value: string | null | undefined) {
 export function assignmentErrorMessage(message: string | undefined) {
   const value = message ?? "";
   if (value.includes("task_not_open")) return "That task is not open. Restore it before assigning.";
-  if (value.includes("worker_not_qualified")) return "That worker has not completed interview, document and assessment approval.";
+  if (value.includes("worker_not_qualified")) return "That worker has not completed voice interview and document approval.";
   if (value.includes("worker_inactive")) return "That account is banned and cannot receive tasks.";
   if (value.includes("worker_must_be_contributor")) return "Administrator accounts cannot be assigned worker tasks.";
   if (value.includes("worker_not_found")) return "That worker account could not be found.";

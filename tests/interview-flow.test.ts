@@ -104,20 +104,19 @@ test("migration gates qualification on the voice interview and keeps recordings 
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.gamdir_interview_record_answer/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.gamdir_interview_review/);
   assert.match(migration, /voice_interview_exempt/);
-  assert.match(migration, /gamdir_written_assessment_is_approved\(p_user_id\)\s+AND\s*\(\s*public\.gamdir_voice_interview_is_approved\(p_user_id\)\s+OR\s+coalesce\(/i);
+  assert.match(source("supabase/migrations/202612130005_voice_and_documents_only.sql"), /gamdir_voice_interview_is_approved/);
+  assert.doesNotMatch(source("supabase/migrations/202612130005_voice_and_documents_only.sql"), /gamdir_written_assessment_is_approved/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.gamdir_interview_review\(uuid, uuid, text, text\) TO service_role/);
   assert.match(source("app/api/admin/interviews/[interviewId]/audio/[index]/route.ts"), /path\.startsWith\(`\$\{interview\.user_id\}\/\$\{interviewId\}\/`\)/);
 });
 
 test("the interview is the first gate, documents follow approval, and only a qualified account opens tasks", () => {
-  assert.match(source("app/dashboard/assessment/actions.ts"), /redirect\(graded\.passed \? "\/dashboard\?verified=1"/);
-  assert.match(source("app/dashboard/assessment/page.tsx"), /gamdir_voice_interview_is_approved[\s\S]*redirect\("\/dashboard\/interview"\)/);
-  assert.match(source("app/dashboard/assessment/page.tsx"), /redirect\("\/dashboard\/verify\?error=documents"\)/);
+  assert.match(source("app/dashboard/assessment/page.tsx"), /redirect\("\/dashboard"\)/);
+  assert.match(source("app/dashboard/verify/page.tsx"), /gamdir_voice_interview_is_approved[\s\S]*redirect\("\/dashboard\/interview"\)/);
   assert.match(source("app/dashboard/verify/page.tsx"), /gamdir_voice_interview_is_approved[\s\S]*redirect\("\/dashboard\/interview"\)/);
   assert.match(source("app/dashboard/verify/submit/route.ts"), /gamdir_voice_interview_is_approved[\s\S]*redirect\(new URL\("\/dashboard\/interview"/);
   assert.match(source("app/dashboard/tasks/page.tsx"), /redirect\("\/dashboard\/interview"\)/);
   assert.match(source("app/dashboard/tasks/page.tsx"), /redirect\("\/dashboard\/verify"\)/);
-  assert.match(source("app/dashboard/tasks/page.tsx"), /redirect\("\/dashboard\/assessment"\)/);
   assert.match(source("app/dashboard/interview/page.tsx"), /if \(interview\.data === true\) redirect\("\/dashboard\/verify"\)/);
   assert.match(source("components/worker/progress-tracker.tsx"), /2xl:grid-cols-6/);
   assert.match(source("app/admin/interviews/page.tsx"), /reviewVoiceInterview/);

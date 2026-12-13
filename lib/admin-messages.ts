@@ -33,7 +33,7 @@ export const adminErrorCopy: Record<string, string> = {
   voice_visibility: "Voice-conversation tasks must remain public.",
   voice_assignment: "Voice-conversation tasks cannot be privately assigned.",
   assignment: "The task could not be assigned. Refresh and try again.",
-  assignment_qualified: "That worker has not completed interview, document and assessment approval, so the task was not assigned.",
+  assignment_qualified: "That worker has not completed voice interview and document approval, so the task was not assigned.",
   assignment_inactive: "That account is banned. Reinstate it before assigning work.",
   assignment_admin: "Administrator accounts cannot be assigned worker tasks.",
   assignment_closed: "Only open tasks can be assigned. Restore this task first.",

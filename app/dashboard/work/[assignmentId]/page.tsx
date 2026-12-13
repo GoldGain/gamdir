@@ -58,7 +58,7 @@ export default async function TaskWorkspacePage({ params }: { params: Promise<{ 
     ]);
     if (interview.error || interview.data !== true) redirect("/dashboard/interview");
     if (documents.error || !documents.data) redirect("/dashboard/verify");
-    redirect("/dashboard/assessment");
+    redirect("/dashboard");
   }
   const { data, error } = await db.rpc("worker_get_gamdir_task_workspace", { p_user_id: userId, p_assignment_id: assignmentId });
   const row = ((data ?? []) as Row[])[0];

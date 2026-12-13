@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 const facts = [
   ["No access fees; qualified referrals only", "Creating an account, taking the assessment and viewing AI training briefs are free. A $5 referral reward is credited only after an invited worker confirms their email and completes the full qualification process."],
   ["Certificate review is more than an ID", "Registry status and applicant identity are separate checks. A certificate stays pending until an authorized administrator independently verifies the issuer and holder match."],
-  ["A passing assessment waits for a person", "After document approval, a score of at least 8/10 is queued for admin review; it does not automatically unlock tasks. Failed attempts have a 24-hour cooldown."],
+  ["Voice interview approval unlocks document review", "After document approval, administrators can approve access to paid tasks when the voice interview requirement is complete."],
   ["No fabricated reviews or ratings", "This site does not publish invented testimonials, star scores, client logos, or endorsement claims. Genuine public feedback may be added only with permission and a verifiable source."],
 ];
 

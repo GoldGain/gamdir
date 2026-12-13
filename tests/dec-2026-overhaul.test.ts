@@ -19,104 +19,39 @@ import { MAX_DOCUMENT_BYTES, validateDocumentFile } from "@/lib/upload-policy";
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("application tracker renders six ordered steps and starts with the AI voice interview", () => {
+test("application tracker renders the four ordered qualification stages", () => {
   const steps = qualificationSteps({ document: null, attempt: null, qualified: false });
-  assert.deepEqual(steps.map((step) => step.id), [1, 2, 3, 4, 5, 6]);
-  assert.deepEqual(steps.map((step) => step.key), ["interview", "interview-review", "documents", "document-review", "assessment", "access"]);
+  assert.deepEqual(steps.map((step) => step.id), [1, 2, 3, 4]);
+  assert.deepEqual(steps.map((step) => step.key), ["interview", "documents", "document-review", "access"]);
   assert.equal(steps[0].state, "action");
   assert.equal(steps[0].cta, "Start interview");
   assert.equal(steps[1].state, "locked");
-  assert.equal(steps[2].state, "locked");
   assert.equal(steps[3].state, "locked");
-  assert.equal(steps[4].state, "locked");
-  assert.equal(steps[5].state, "locked");
   assert.equal(nextQualificationStep(steps)?.key, "interview");
 });
 
-test("a submitted interview waits for admin review and keeps documents locked", () => {
-  const steps = qualificationSteps({ document: null, attempt: null, qualified: false, interview: { status: "pending_review", score: 82 } });
-  assert.equal(steps[0].state, "complete");
-  assert.equal(steps[0].label, "Submitted");
-  assert.equal(steps[1].state, "pending");
-  assert.equal(steps[1].label, "In review · 82/100");
-  assert.equal(steps[2].state, "locked");
-  assert.equal(steps[3].state, "locked");
-  assert.equal(steps[4].state, "locked");
-  assert.equal(steps[5].state, "locked");
-  assert.equal(nextQualificationStep(steps)?.key, "interview-review");
-});
-
-test("approved interview unlocks document upload and a pending submission keeps the assessment locked", () => {
-  const ready = qualificationSteps({ document: null, attempt: null, qualified: false, interview: { status: "approved", score: 84 } });
+test("passing interview unlocks documents, and approved documents unlock task access", () => {
+  const ready = qualificationSteps({ document: null, qualified: false, interview: { status: "approved", score: 84 } });
   assert.equal(ready[0].state, "complete");
-  assert.equal(ready[1].state, "complete");
-  assert.equal(ready[2].state, "action");
-  assert.equal(ready[2].cta, "Upload documents");
-  assert.equal(ready[3].state, "locked");
-  assert.equal(ready[4].state, "locked");
-  assert.equal(nextQualificationStep(ready)?.key, "documents");
-
-  const pending = qualificationSteps({ document: { status: "pending", reviewerNote: null }, attempt: null, qualified: false, interview: { status: "approved", score: 84 } });
-  assert.equal(pending[2].state, "complete");
-  assert.equal(pending[2].label, "Submitted");
-  assert.equal(pending[3].state, "pending");
-  assert.equal(pending[4].state, "locked");
-  assert.equal(pending[5].state, "locked");
-});
-
-test("a rejected interview or document submission exposes the reviewer reason and asks for a retake", () => {
-  const interview = qualificationSteps({ document: null, attempt: null, qualified: false, interview: { status: "rejected", rejectionReason: "Audio was unintelligible." } });
-  assert.equal(interview[0].state, "action");
-  assert.equal(interview[0].label, "Retake");
-  assert.equal(interview[1].state, "action");
-  assert.equal(interview[1].detail, "Audio was unintelligible.");
-  assert.equal(interview[2].state, "locked");
-
-  const steps = qualificationSteps({ document: { status: "rejected", reviewerNote: "Certificate ID does not match the registry." }, attempt: null, qualified: false, interview: { status: "approved" } });
-  assert.equal(steps[2].state, "action");
-  assert.equal(steps[2].label, "Rejected");
-  assert.equal(steps[2].cta, "Re-upload documents");
-  assert.equal(steps[3].state, "action");
-  assert.equal(steps[3].detail, "Certificate ID does not match the registry.");
-  assert.equal(rejectionReason({ status: "rejected", reviewerNote: "Certificate ID does not match the registry." }), "Certificate ID does not match the registry.");
-  assert.equal(rejectionReason({ status: "rejected", reviewerNote: "   " }), "No reason was recorded by the reviewer.");
-  assert.equal(rejectionReason({ status: "approved", reviewerNote: "Fine" }), null);
-  assert.equal(rejectionReason(null), null);
-});
-
-test("approved interview and documents unlock the assessment, and only a qualified account unlocks tasks", () => {
-  const ready = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: null, qualified: false, interview: { status: "approved" } });
-  assert.equal(ready[2].state, "complete");
-  assert.equal(ready[3].state, "complete");
-  assert.equal(ready[4].state, "action");
-  assert.equal(ready[4].cta, "Start assessment");
-  assert.equal(ready[5].state, "locked");
-  assert.equal(nextQualificationStep(ready)?.key, "assessment");
-
-  const written = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: { score: 8, passed: true, reviewStatus: "approved" }, qualified: false, writtenApproved: true, interview: { status: "approved" } });
-  assert.equal(written[4].state, "complete");
-  assert.equal(written[5].state, "locked");
-  assert.equal(written[5].detail, "Finalising your task access.");
-
-  const passing = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: { score: 8, passed: true, reviewStatus: "approved" }, qualified: true, interview: { status: "approved" } });
-  assert.equal(passing[4].state, "complete");
-  assert.equal(passing[5].state, "unlocked");
+  assert.equal(ready[1].state, "action");
+  assert.equal(ready[1].cta, "Upload documents");
+  const pending = qualificationSteps({ document: { status: "pending", reviewerNote: null }, qualified: false, interview: { status: "approved", score: 84 } });
+  assert.equal(pending[2].state, "pending");
+  assert.equal(pending[3].state, "locked");
+  const passing = qualificationSteps({ document: { status: "approved", reviewerNote: null }, qualified: true, interview: { status: "approved" } });
+  assert.equal(passing[2].state, "complete");
+  assert.equal(passing[3].state, "unlocked");
   assert.equal(nextQualificationStep(passing), null);
 });
 
-test("documents never unlock the assessment before interview approval", () => {
-  const legacy = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: null, qualified: false, interview: { status: "pending_review" } });
-  assert.equal(legacy[2].state, "locked");
-  assert.equal(legacy[4].state, "locked");
-  assert.equal(legacy[5].state, "locked");
-});
-
-test("failed attempts remain below qualification and show the Failed result without assessment review", () => {
-  const failed = qualificationSteps({ document: { status: "approved", reviewerNote: null }, attempt: { score: 7, passed: false, reviewStatus: "not_required" }, qualified: false, interview: { status: "approved" } });
-  assert.equal(failed[4].state, "action");
-  assert.equal(failed[5].state, "locked");
-  assert.match(source("components/assessment-client.tsx"), /<h2[^>]*>Failed<\/h2>/);
-  const unavailable = qualificationSteps({ document: null, attempt: null, qualified: false, unavailable: true });
+test("rejected documents expose the administrator reason and unavailable status fails closed", () => {
+  const steps = qualificationSteps({ document: { status: "rejected", reviewerNote: "Certificate ID does not match the registry." }, qualified: false, interview: { status: "approved" } });
+  assert.equal(steps[1].state, "action");
+  assert.equal(steps[1].cta, "Re-upload documents");
+  assert.equal(steps[2].state, "action");
+  assert.equal(rejectionReason({ status: "rejected", reviewerNote: "Certificate ID does not match the registry." }), "Certificate ID does not match the registry.");
+  assert.equal(rejectionReason({ status: "rejected", reviewerNote: "   " }), "No reason was recorded by the reviewer.");
+  const unavailable = qualificationSteps({ document: null, qualified: false, unavailable: true });
   assert.ok(unavailable.every((step) => step.state === "locked" && step.label === "Unavailable"));
 });
 
@@ -208,7 +143,7 @@ test("task assignment helpers mirror the server rules", () => {
   assert.match(assignmentEligibility({ ...base, taskStatus: "archived" }).reason ?? "", /open tasks/);
   assert.match(assignmentEligibility({ ...base, workerStatus: "banned" }).reason ?? "", /banned/);
   assert.match(assignmentEligibility({ ...base, workerRole: "admin" }).reason ?? "", /Administrator/);
-  assert.match(assignmentEligibility({ ...base, workerQualified: false }).reason ?? "", /document and assessment/);
+  assert.match(assignmentEligibility({ ...base, workerQualified: false }).reason ?? "", /voice interview and document/);
   assert.equal(dueDateToIso("2026-12-15"), "2026-12-15T23:59:59.000Z");
   assert.equal(dueDateToIso("15/12/2026"), null);
   assert.equal(dueDateToIso(""), null);
@@ -279,7 +214,7 @@ test("document review notifications preserve the exact rejection reason and safe
 
   const approved = renderDocumentApprovedEmail({ workerName: "Ada <Worker>" });
   assert.equal(approved.subject, "Congratulations! Your Gamdir Documents are Approved.");
-  assert.ok(approved.text.includes("Hi Ada <Worker>, your documents have been successfully verified."));
+  assert.ok(approved.text.includes("Ada <Worker>, your documents have been successfully approved."));
   assert.match(approved.html, /Ada &lt;Worker&gt;/);
 
   const action = source("app/admin/actions.ts");

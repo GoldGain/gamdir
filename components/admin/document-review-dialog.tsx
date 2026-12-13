@@ -37,7 +37,7 @@ export function DocumentReviewDialog({ verificationId, applicant, certificateId,
             <input type="hidden" name="verification_id" value={verificationId} />
             <input type="hidden" name="decision" value="approved" />
             {!ready && <p className="rounded-lg border border-amber-300/25 bg-amber-300/[.06] px-3 py-2 text-xs leading-5 text-amber-100">Both the certificate and resume must be present. Reject this submission and ask the worker to upload complete documents.</p>}
-            <p className="text-[11px] leading-5 text-slate-500">Approve after reviewing the uploaded documents. This unlocks the 10-question assessment only; it does not grant task access.</p>
+            <p className="text-[11px] leading-5 text-slate-500">Approve after reviewing the uploaded documents. Approval unlocks task access for contributors whose voice interview has passed.</p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
               <SubmitButton className={primaryButton} pendingLabel="Approving…" disabled={!ready}>Approve documents</SubmitButton>

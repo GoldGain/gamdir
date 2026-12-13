@@ -36,7 +36,7 @@ export default async function AssessmentOutcomesPage({ searchParams }: { searchP
       <PageHeader
         eyebrow="Operations / Assessment outcomes"
         title="Automatic assessment results"
-        description="Assessments are graded by the system. A verified score of 8/10 or higher is automatically approved; lower scores show Failed and receive a 24-hour retake cooldown. No assessment review decision is required from admins."
+        description="Legacy qualification records are retained for audit history only. They no longer affect onboarding or task access."
       />
       {params.error && <ErrorBanner>{errorCopy[params.error] ?? "The operation could not be completed."}</ErrorBanner>}
       {params.updated === "override_enabled" && <p role="status" className="rounded-xl border border-amber-300/25 bg-amber-300/[.07] px-4 py-3 text-sm text-amber-50">Manual assessment access is enabled and recorded in the audit history. The contributor can access eligible work without submitting an assessment.</p>}

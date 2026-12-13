@@ -49,7 +49,7 @@ export default async function AdminAnalyticsPage() {
       <section className="grid gap-4 lg:grid-cols-2">
         <Card className="p-5">
           <h2 className="text-sm font-semibold text-white">Queue workload</h2>
-          <p className="mt-2 text-xs leading-5 text-slate-500">Current records that require attention. Assessment scoring is automatic: a pass at 8/10 is not an admin queue item.</p>
+          <p className="mt-2 text-xs leading-5 text-slate-500">Current records that require attention. Voice interview outcomes are automatic; document approval remains the administrator queue item.</p>
           <div className="mt-4">
             <CountRow label="Verification reviews" value={documentsResult.error ? null : documentsResult.count ?? 0} detail="Documents with pending status" />
             <CountRow label="Active assignments" value={assignmentsResult.error ? null : assignmentsResult.count ?? 0} detail="Assigned or in progress" />
