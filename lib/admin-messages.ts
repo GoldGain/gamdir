@@ -37,6 +37,7 @@ export const adminErrorCopy: Record<string, string> = {
   assignment_inactive: "That account is banned. Reinstate it before assigning work.",
   assignment_admin: "Administrator accounts cannot be assigned worker tasks.",
   assignment_closed: "Only open tasks can be assigned. Restore this task first.",
+  assignment_rejected: "This worker’s submission for this task was permanently rejected. A rejected task cannot be reassigned to them.",
   reminder: "The reminder could not be sent. Refresh and try again.",
   reminder_wait: "A reminder was already sent to this worker in the last 10 minutes. Try again shortly.",
   reminder_inactive: "Banned accounts cannot receive reminders.",
@@ -46,6 +47,9 @@ export const adminErrorCopy: Record<string, string> = {
   ban_email_failed: "Resend did not accept the warning, so the account was not banned.",
   ban_after_email: "Resend accepted the warning, but the account ban could not be recorded. Check the account and email audit before retrying.",
   invalid: "The submitted operation was incomplete or invalid.",
+  ip_invalid: "Enter a valid IPv4 or IPv6 address, a reason of at least 4 characters, and an optional future expiry.",
+  country_invalid: "Choose a valid two-letter country code and a reason of at least 4 characters.",
+  access_ban_failed: "The network ban could not be saved. Refresh and try again.",
 };
 
 export const adminUpdatedCopy: Record<string, string> = {
@@ -65,6 +69,10 @@ export const adminUpdatedCopy: Record<string, string> = {
   reminder: "Reminder email processed.",
   wallet_balance: "Wallet balance updated and recorded in the ledger.",
   ban_notified: "Resend accepted the warning; the account is banned, active sessions are revoked, and the ban is in the audit log.",
+  ip_blocked: "IP address blocked. Requests from that network are now denied (administrators always bypass).",
+  ip_unblocked: "IP block lifted. Visitors on that network can access Gamdir again.",
+  country_blocked: "Country blocked. Visitors from that country now see the Access Denied page (administrators always bypass).",
+  country_unblocked: "Country block lifted. Visitors from that country can access Gamdir again.",
 };
 
 export function mailSuffixCopy(mail: string | undefined) {

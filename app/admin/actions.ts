@@ -502,6 +502,7 @@ export async function assignTask(formData: FormData) {
     if (error.message.includes("worker_not_qualified")) redirect(`${TASKS}?error=assignment_qualified#tasks`);
     if (error.message.includes("worker_inactive")) redirect(`${TASKS}?error=assignment_inactive#tasks`);
     if (error.message.includes("worker_must_be_contributor")) redirect(`${TASKS}?error=assignment_admin#tasks`);
+    if (error.message.includes("task_rejected_permanent")) redirect(`${TASKS}?error=assignment_rejected#tasks`);
     if (error.message.includes("task_not_open")) redirect(`${TASKS}?error=assignment_closed#tasks`);
     if (error.message.includes("voice_task_private_assignment_forbidden")) redirect(`${TASKS}?error=voice_assignment#tasks`);
     redirect(`${TASKS}?error=assignment#tasks`);
@@ -519,4 +520,82 @@ export async function assignTask(formData: FormData) {
     mail = mailParam(delivery);
   }
   redirect(`${TASKS}?updated=assigned${mail}#tasks`);
+}
+
+// ---------------------------------------------------------------------------
+// Network access control: IP and country bans
+// ---------------------------------------------------------------------------
+const SETTINGS = "/admin/settings";
+const IP_PATTERN = /^(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9a-f:.]{2,45})$/i;
+
+function ipIsValid(value: string) {
+  if (!IP_PATTERN.test(value)) return false;
+  if (value.includes(":")) return /^[0-9a-f:]+$/i.test(value) && value.length <= 45;
+  return value.split(".").every((octet) => {
+    const number = Number(octet);
+    return /^\d{1,3}$/.test(octet) && number >= 0 && number <= 255;
+  });
+}
+
+function expiryToIso(value: string) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) return undefined;
+  return parsed.toISOString();
+}
+
+export async function blockIpAddress(formData: FormData) {
+  const adminId = await adminIdentity();
+  const ip = clean(formData, "ip_address", 45).toLowerCase();
+  const reason = clean(formData, "reason", 600) || "This network is not permitted to access Gamdir.";
+  const bannedUntil = expiryToIso(clean(formData, "banned_until", 40));
+  const returnTo = clean(formData, "return_to", 40) === "users" ? USERS : SETTINGS;
+  if (!ipIsValid(ip) || reason.length < 4 || bannedUntil === undefined) redirect(`${returnTo}?error=ip_invalid`);
+
+  const { error } = await adminDb().from("ip_bans").upsert({
+    ip_address: ip,
+    reason,
+    banned_until: bannedUntil,
+    is_active: true,
+    created_by: adminId,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "ip_address" });
+  if (error) redirect(`${returnTo}?error=access_ban_failed`);
+  redirect(`${returnTo}?updated=ip_blocked`);
+}
+
+export async function unblockIpAddress(formData: FormData) {
+  await adminIdentity();
+  const ip = clean(formData, "ip_address", 45).toLowerCase();
+  const returnTo = clean(formData, "return_to", 40) === "users" ? USERS : SETTINGS;
+  if (!ipIsValid(ip)) redirect(`${returnTo}?error=ip_invalid`);
+  const { error } = await adminDb().from("ip_bans").update({ is_active: false, updated_at: new Date().toISOString() }).eq("ip_address", ip);
+  if (error) redirect(`${returnTo}?error=access_ban_failed`);
+  redirect(`${returnTo}?updated=ip_unblocked`);
+}
+
+export async function blockCountry(formData: FormData) {
+  const adminId = await adminIdentity();
+  const code = clean(formData, "country_code", 2).toUpperCase();
+  const reason = clean(formData, "reason", 600) || "Service is not available in this country.";
+  if (!/^[A-Z]{2}$/.test(code) || reason.length < 4) redirect(`${SETTINGS}?error=country_invalid`);
+
+  const { error } = await adminDb().from("country_bans").upsert({
+    country_code: code,
+    reason,
+    is_active: true,
+    created_by: adminId,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "country_code" });
+  if (error) redirect(`${SETTINGS}?error=access_ban_failed`);
+  redirect(`${SETTINGS}?updated=country_blocked`);
+}
+
+export async function unblockCountry(formData: FormData) {
+  await adminIdentity();
+  const code = clean(formData, "country_code", 2).toUpperCase();
+  if (!/^[A-Z]{2}$/.test(code)) redirect(`${SETTINGS}?error=country_invalid`);
+  const { error } = await adminDb().from("country_bans").update({ is_active: false, updated_at: new Date().toISOString() }).eq("country_code", code);
+  if (error) redirect(`${SETTINGS}?error=access_ban_failed`);
+  redirect(`${SETTINGS}?updated=country_unblocked`);
 }

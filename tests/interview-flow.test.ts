@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   INTERVIEW_MAX_ANSWER_SECONDS,
+  INTERVIEW_MAX_ATTEMPTS,
   INTERVIEW_MAX_AUDIO_BYTES,
   INTERVIEW_PASS_SCORE,
   INTERVIEW_QUESTION_COUNT,
@@ -13,6 +14,8 @@ import {
   clampAnswerDuration,
   interviewIsStale,
   interviewApproved,
+  interviewAttemptsLocked,
+  interviewAttemptsRemaining,
   minimumAnswerMs,
   normalizeAudioType,
   overallInterviewScore,
@@ -57,6 +60,17 @@ test("AI scores aggregate, recommend approval and map to readable bands", () => 
   assert.equal(interviewApproved(null), false);
 });
 
+test("the interview auto-approves at 40 and locks after 10 lifetime attempts", () => {
+  assert.equal(INTERVIEW_MAX_ATTEMPTS, 10);
+  assert.equal(interviewAttemptsRemaining(0), 10);
+  assert.equal(interviewAttemptsRemaining(3), 7);
+  assert.equal(interviewAttemptsRemaining(10), 0);
+  assert.equal(interviewAttemptsRemaining(Number.NaN), 10);
+  assert.equal(interviewAttemptsLocked(9), false);
+  assert.equal(interviewAttemptsLocked(10), true);
+  assert.equal(interviewAttemptsLocked(12), true);
+});
+
 test("written assessment approval mirrors the 8/10 auto-pass contract", () => {
   assert.equal(writtenAssessmentApproved({ score: 8, passed: true, reviewStatus: "approved" }), true);
   assert.equal(writtenAssessmentApproved({ score: 7, passed: true, reviewStatus: "approved" }), false);
@@ -77,7 +91,7 @@ test("abandoned interview tabs expire after two hours and status copy explains t
   assert.equal(interviewIsStale({ status: "in_progress", last_activity_at: "2026-12-12T10:30:00Z", started_at: "2026-12-12T10:00:00Z" }, now), false);
   assert.equal(interviewIsStale({ status: "in_progress", last_activity_at: "2026-12-12T09:30:00Z", started_at: "2026-12-12T09:00:00Z" }, now), true);
   assert.equal(interviewIsStale({ status: "pending_review", last_activity_at: "2026-01-01T00:00:00Z", started_at: "2026-01-01T00:00:00Z" }, now), false);
-  assert.match(statusCopy("pending_review").detail, /document upload/);
+  assert.match(statusCopy("pending_review").detail, /40\/100|automatically/i);
   assert.match(statusCopy("approved").detail, /document upload/i);
   assert.match(statusCopy("rejected", "Audio was unclear.").detail, /Audio was unclear/);
 });
@@ -122,10 +136,10 @@ test("finale is a one-question server-enforced state and audio is retained only 
   assert.match(source("app/api/interview/[interviewId]/final-question/route.ts"), /gamdir_interview_complete_final/);
   assert.match(source("app/api/cron/interview-audio-cleanup/route.ts"), /audio_deleted_at/);
   assert.match(source("components/interview/interview-studio.tsx"), /utterance\.lang = "en-US"/);
-  assert.match(source("components/interview/interview-studio.tsx"), /Voice interviews are securely processed and reviewed by the Gamdir operations team\. All recordings are private, confidential, and reviewed by an authorized administrator\./);
+  assert.match(source("components/interview/interview-studio.tsx"), /Voice interviews are processed by our AI interviewer and scored automatically\./);
   assert.match(source("components/interview/interview-studio.tsx"), /finaleRef/);
   assert.equal(FINAL_QUESTION_PROMPT, "Thank you for your answers. Before we conclude, do you have one final question for me about the Gamdir platform?");
-  assert.equal(FINAL_COMPLETION_MESSAGE, "Thank you. Your interview is complete. An administrator will review your answers shortly. Have a great day.");
+  assert.equal(FINAL_COMPLETION_MESSAGE, "Thank you. Your interview is complete. Your result is being prepared now. Have a great day.");
   assert.match(source("app/api/interview/[interviewId]/answer/route.ts"), /finalQuestionPrompt: !completed && row\?\.next_index === 5/);
   assert.match(source("components/interview/interview-studio.tsx"), /data\.finalQuestionPrompt \|\| Number\(data\.nextIndex\) >= totalQuestions/);
   assert.match(source("components/interview/interview-studio.tsx"), /FINAL_COMPLETION_MESSAGE/);
@@ -141,5 +155,43 @@ test("public and worker-facing interview UI contains no vendor names", () => {
     source("app/admin/interviews/page.tsx"),
   ].join("\n");
   assert.doesNotMatch(uiSources, /LiveKit|Groq|DeepSeek|Whisper/);
-  assert.match(source("app/dashboard/interview/page.tsx"), /Voice interviews are securely processed and reviewed by the Gamdir operations team\. All recordings are private, confidential, and reviewed by an authorized administrator\./);
+  assert.match(source("app/dashboard/interview/page.tsx"), /Voice interviews are processed by our AI interviewer and scored automatically\./);
+});
+
+const overhaulMigration = source("supabase/migrations/202612130001_access_control_auto_interview_permanent_rejection.sql");
+
+test("interview migration auto-decides at 40/100 and enforces ten lifetime attempts", () => {
+  assert.match(overhaulMigration, /IF v_score >= 40 THEN/);
+  assert.match(overhaulMigration, /v_status := 'approved'/);
+  assert.match(overhaulMigration, /v_status := 'rejected'/);
+  assert.match(overhaulMigration, /auto_approved = \(v_status = 'approved'\)/);
+  assert.match(overhaulMigration, /interval '24 hours'/);
+  assert.match(overhaulMigration, /v_used >= 10 OR v_failed >= 10/);
+  assert.match(overhaulMigration, /interview_attempts_exhausted/);
+  assert.match(overhaulMigration, /attempts_remaining integer, locked boolean/);
+});
+
+test("final-question API surfaces the automatic result and attempt state", () => {
+  const route = source("app/api/interview/[interviewId]/final-question/route.ts");
+  assert.match(route, /result\?\.status === "approved"/);
+  assert.match(route, /autoApproved: result\?\.auto_approved === true/);
+  assert.match(route, /attemptsRemaining/);
+  assert.match(route, /locked: result\?\.locked === true/);
+  assert.match(source("app/api/interview/start/route.ts"), /interview_attempts_exhausted/);
+  const studio = source("components/interview/interview-studio.tsx");
+  assert.match(studio, /Try Again/);
+  assert.match(studio, /Continue to document upload/);
+  assert.match(studio, /permanently locked/);
+  assert.match(source("app/dashboard/interview/page.tsx"), /getInterviewAttemptUsage/);
+  assert.match(source("app/dashboard/interview/page.tsx"), /attemptsLocked/);
+});
+
+test("task rejection migration is terminal and blocks reassignment", () => {
+  assert.match(overhaulMigration, /SET status = 'cancelled', updated_at = v_now/);
+  assert.match(overhaulMigration, /submission.status = 'rejected'/);
+  assert.match(overhaulMigration, /task_rejected_permanent/);
+  assert.match(source("app/admin/actions.ts"), /task_rejected_permanent/);
+  assert.match(source("components/worker/task-ticket.tsx"), /REJECTED_TASK_MESSAGE/);
+  assert.match(source("app/dashboard/page.tsx"), /Task Rejected - You cannot retry/);
+  assert.match(source("app/admin/review/[submissionId]/page.tsx"), /Reject permanently/);
 });

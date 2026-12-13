@@ -151,7 +151,7 @@ export default async function TaskReviewPage({ searchParams }: { searchParams: P
             <Pager basePath="/admin/review" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ status: status === "submitted" ? undefined : status, q: query }} />
           </>
         )}
-        <p className="text-[11px] leading-5 text-slate-600">Approving a paid ticket credits the worker&apos;s wallet balance with the task rate and writes an audit entry to the wallet ledger. Practice tickets are approved without payment. Rejecting a ticket returns it to the worker with your note and keeps their previous annotations pre-loaded for revision.</p>
+        <p className="text-[11px] leading-5 text-slate-600">Approving a paid ticket credits the worker&apos;s wallet balance with the task rate and writes an audit entry to the wallet ledger. Practice tickets are approved without payment. Rejecting a ticket is permanent: the task leaves the worker’s queue, cannot be redone or reassigned, and their dashboard shows a red “Task Rejected - You cannot retry this task” badge.</p>
       </section>
     </div>
   );

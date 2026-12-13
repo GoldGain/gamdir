@@ -5,6 +5,8 @@ import {
   normalizeLabelSet,
   normalizeWorkType,
   parseCsv,
+  REJECTED_TASK_MESSAGE,
+  TICKET_STATUS_META,
   ticketCode,
   ticketStatus,
   tasksFromCsv,
@@ -26,7 +28,10 @@ test("ticket status reflects assignment and submission lifecycle", () => {
   assert.equal(ticketStatus("in_progress"), "in_progress");
   assert.equal(ticketStatus("submitted"), "submitted");
   assert.equal(ticketStatus("completed", "approved"), "approved");
-  assert.equal(ticketStatus("in_progress", "rejected"), "revision");
+  assert.equal(ticketStatus("cancelled", "rejected"), "rejected");
+  assert.equal(ticketStatus("in_progress", "rejected"), "rejected");
+  assert.equal(TICKET_STATUS_META.rejected.label, "Task Rejected");
+  assert.equal(REJECTED_TASK_MESSAGE, "Task Rejected - You cannot retry this task.");
   assert.equal(ticketStatus("cancelled"), "cancelled");
 });
 

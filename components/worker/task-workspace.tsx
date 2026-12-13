@@ -11,6 +11,7 @@ import {
   WORK_TYPE_META,
   instructionSteps,
   ticketCode,
+  REJECTED_TASK_MESSAGE,
   ticketStatusMeta,
   validateSubmission,
   type BoxAnnotation,
@@ -64,7 +65,7 @@ function stepIndex(status: string, submissionStatus: string | null) {
   if (status === "approved") return 4;
   if (submissionStatus === "submitted" || status === "submitted") return 3;
   if (status === "in_progress") return 1;
-  if (submissionStatus === "rejected") return 1;
+  if (submissionStatus === "rejected") return 3;
   return 0;
 }
 
@@ -72,7 +73,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
   const router = useRouter();
   const meta = ticketStatusMeta(task.assignmentStatus, task.submissionStatus);
   const work = WORK_TYPE_META[task.workType];
-  const readOnly = ["submitted", "approved", "cancelled"].includes(meta.status);
+  const readOnly = ["submitted", "approved", "rejected", "cancelled"].includes(meta.status);
   const steps = useMemo(() => instructionSteps(task.instructions), [task.instructions]);
   const [status, setStatus] = useState(task.assignmentStatus);
   const [boxes, setBoxes] = useState<BoxAnnotation[]>(task.payload?.boxes ?? []);
@@ -166,6 +167,13 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             <div className="rounded-xl border border-amber-300/25 bg-amber-300/[.06] p-4">
               <p className="text-sm font-semibold text-amber-100">Submitted for QA review</p>
               <p className="mt-2 text-xs leading-5 text-amber-50/80">The research team will inspect your work. Payment is released on approval. You can review your submission below, but it cannot be edited while in review.</p>
+            </div>
+          )}
+          {meta.status === "rejected" && (
+            <div className="rounded-xl border border-red-400/40 bg-red-500/[.12] p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold text-red-100"><span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full bg-red-500 text-[11px] font-bold text-white">!</span>{REJECTED_TASK_MESSAGE}</p>
+              {task.reviewerNote && <p className="mt-2 text-xs leading-5 text-red-50/90">Reviewer note: {task.reviewerNote}</p>}
+              <p className="mt-2 text-[11px] leading-5 text-red-100/70">This rejection is permanent. The ticket is read-only and cannot be edited, resubmitted or reassigned to you.</p>
             </div>
           )}
           {meta.status === "revision" && (

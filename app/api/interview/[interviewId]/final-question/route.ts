@@ -48,11 +48,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ int
   }
   if (transcript.length < 2) { await cleanup(); return reply({ error: "We did not hear a final question." }, 422); }
   const answer = await answerFinalQuestion(transcript);
-  const { error: completeError } = await db.rpc("gamdir_interview_complete_final", {
+  const { data: completeData, error: completeError } = await db.rpc("gamdir_interview_complete_final", {
     p_interview_id: interviewId, p_user_id: userId,
     p_final_question: "Thank you for your answers. Before we conclude, do you have one final question for me about the Gamdir platform?",
     p_final_transcript: transcript, p_final_answer: answer, p_final_audio_path: audioPath,
   });
   if (completeError) { await cleanup(); if (completeError.message.includes("already_submitted")) return reply({ error: "The final question has already been submitted." }, 409); return reply({ error: "The interview could not be submitted." }, 503); }
-  return reply({ status: "pending_review", transcript, answer }, 200);
+  const result = (Array.isArray(completeData) ? completeData[0] : completeData) as {
+    status?: string; overall_score?: number | string; recommendation?: string;
+    auto_approved?: boolean; attempts_remaining?: number; locked?: boolean;
+  } | null;
+  const status = result?.status === "approved" ? "approved" : result?.status === "rejected" ? "rejected" : "pending_review";
+  return reply({
+    status,
+    overallScore: result?.overall_score === null || result?.overall_score === undefined ? null : Number(result.overall_score),
+    recommendation: result?.recommendation === "approve" || result?.recommendation === "reject" ? result.recommendation : null,
+    autoApproved: result?.auto_approved === true,
+    attemptsRemaining: Number.isFinite(Number(result?.attempts_remaining)) ? Number(result?.attempts_remaining) : null,
+    locked: result?.locked === true,
+    transcript,
+    answer,
+  }, 200);
 }

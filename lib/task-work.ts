@@ -14,7 +14,9 @@ export function isWorkType(value: string | null | undefined): value is WorkType 
   return typeof value === "string" && (WORK_TYPES as string[]).includes(value);
 }
 
-export type TicketStatus = "pending" | "in_progress" | "submitted" | "approved" | "revision" | "cancelled";
+export type TicketStatus = "pending" | "in_progress" | "submitted" | "approved" | "revision" | "rejected" | "cancelled";
+
+export const REJECTED_TASK_MESSAGE = "Task Rejected - You cannot retry this task.";
 
 export const TICKET_STATUS_META: Record<TicketStatus, { label: string; tone: string; dot: string }> = {
   pending: { label: "Pending", tone: "border-white/12 bg-white/[.04] text-slate-300", dot: "bg-slate-400" },
@@ -22,11 +24,12 @@ export const TICKET_STATUS_META: Record<TicketStatus, { label: string; tone: str
   submitted: { label: "Submitted", tone: "border-amber-300/30 bg-amber-300/[.08] text-amber-100", dot: "bg-amber-300" },
   approved: { label: "Approved", tone: "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.08] text-[#8bf1e2]", dot: "bg-[#2ee6c8]" },
   revision: { label: "Needs revision", tone: "border-rose-300/30 bg-rose-300/[.08] text-rose-100", dot: "bg-rose-400" },
+  rejected: { label: "Task Rejected", tone: "border-red-400/40 bg-red-500/[.12] text-red-100", dot: "bg-red-500" },
   cancelled: { label: "Cancelled", tone: "border-white/10 bg-white/[.03] text-slate-500", dot: "bg-slate-600" },
 };
 
 export function ticketStatus(assignmentStatus: string, submissionStatus?: string | null): TicketStatus {
-  if (submissionStatus === "rejected") return "revision";
+  if (submissionStatus === "rejected") return "rejected";
   if (submissionStatus === "approved" || assignmentStatus === "completed") return "approved";
   if (submissionStatus === "submitted" || assignmentStatus === "submitted") return "submitted";
   if (assignmentStatus === "in_progress") return "in_progress";

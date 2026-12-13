@@ -3,12 +3,13 @@ export const INTERVIEW_MAX_ANSWER_SECONDS = 45;
 export const INTERVIEW_MIN_ANSWER_SECONDS = 8;
 export const INTERVIEW_PASS_SCORE = 40;
 export const INTERVIEW_MAX_ATTEMPTS_PER_DAY = 5;
+export const INTERVIEW_MAX_ATTEMPTS = 10;
 export const INTERVIEW_STALE_AFTER_MS = 2 * 60 * 60 * 1000;
 export const INTERVIEW_MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 
 export type InterviewStatus = "in_progress" | "pending_review" | "approved" | "rejected" | "expired";
 export const FINAL_QUESTION_PROMPT = "Thank you for your answers. Before we conclude, do you have one final question for me about the Gamdir platform?";
-export const FINAL_COMPLETION_MESSAGE = "Thank you. Your interview is complete. An administrator will review your answers shortly. Have a great day.";
+export const FINAL_COMPLETION_MESSAGE = "Thank you. Your interview is complete. Your result is being prepared now. Have a great day.";
 
 export type InterviewQuestion = { index: number; text: string; created_at?: string };
 
@@ -36,6 +37,7 @@ export type InterviewRecord = {
   overall_score: number | null;
   recommendation: "approve" | "reject" | null;
   summary: string | null;
+  auto_approved: boolean;
   final_question: string | null;
   final_transcript: string | null;
   final_answer: string | null;
@@ -61,6 +63,15 @@ export function overallInterviewScore(scores: number[]) {
 
 export function recommendationFor(score: number): "approve" | "reject" {
   return score >= INTERVIEW_PASS_SCORE ? "approve" : "reject";
+}
+
+export function interviewAttemptsRemaining(attemptsUsed: number) {
+  if (!Number.isFinite(attemptsUsed)) return INTERVIEW_MAX_ATTEMPTS;
+  return Math.max(0, INTERVIEW_MAX_ATTEMPTS - Math.max(0, Math.floor(attemptsUsed)));
+}
+
+export function interviewAttemptsLocked(attemptsUsed: number) {
+  return interviewAttemptsRemaining(attemptsUsed) <= 0;
 }
 
 export function scoreBand(score: number | null | undefined) {
@@ -134,13 +145,13 @@ export function normalizeAudioType(type: string | undefined) {
 
 export function statusCopy(status: InterviewStatus | null | undefined, rejectionReason?: string | null) {
   if (status === "approved") {
-    return { title: "Voice interview approved", detail: "Your interview is approved. Continue with document upload, then the written assessment.", tone: "green" as const };
+    return { title: "Voice interview approved", detail: "Your interview is approved and document upload is unlocked. Continue with documents, then the written assessment.", tone: "green" as const };
   }
   if (status === "pending_review") {
-    return { title: "Interview submitted", detail: "Your transcript and recording are with the review team. If an administrator approves, you will move on to document upload.", tone: "amber" as const };
+    return { title: "Interview submitted", detail: "This legacy attempt is with the review team. Interviews scoring 40/100 or higher are normally approved automatically.", tone: "amber" as const };
   }
   if (status === "rejected") {
-    return { title: "Interview not approved", detail: rejectionReason?.trim() || "The reviewer did not approve this attempt. You can start a new interview.", tone: "red" as const };
+    return { title: "Interview not passed", detail: rejectionReason?.trim() || "The attempt did not meet the 40/100 pass mark. You can try again while attempts remain.", tone: "red" as const };
   }
   if (status === "expired") {
     return { title: "Interview expired", detail: "The previous session timed out before it was submitted. Start a new interview when you are ready.", tone: "neutral" as const };

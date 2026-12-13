@@ -154,13 +154,13 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
                 <form action={reviewTaskSubmission} className="rounded-xl border border-rose-300/20 bg-rose-400/[.04] p-4">
                   <input type="hidden" name="submission_id" value={submission.id} />
                   <input type="hidden" name="decision" value="rejected" />
-                  <p className="text-sm font-semibold text-rose-100">Request revision</p>
-                  <p className="mt-1 text-[11px] leading-5 text-rose-100/70">The ticket returns to the worker with your note. Their annotations stay pre-loaded so they can fix and resubmit.</p>
+                  <p className="text-sm font-semibold text-rose-100">Reject permanently</p>
+                  <p className="mt-1 text-[11px] leading-5 text-rose-100/70">The task is removed from the worker’s queue permanently. They cannot redo, revise or resubmit it, and a red “Task Rejected - You cannot retry this task” badge appears on their dashboard.</p>
                   <label className="mt-3 block text-[11px] text-rose-100">
-                    What needs fixing? (required)
-                    <textarea name="reviewer_note" required minLength={12} maxLength={1200} rows={3} placeholder="e.g. Box 3 misses the rear wheel; relabel the cyclist as PERSON." className={fieldClass} />
+                    Rejection reason (required)
+                    <textarea name="reviewer_note" required minLength={12} maxLength={1200} rows={3} placeholder="e.g. The annotations miss the main subject; quality is below the brief." className={fieldClass} />
                   </label>
-                  <SubmitButton className={`${secondaryButton} mt-3 w-full border-rose-300/30 text-rose-100 hover:border-rose-300/60`} pendingLabel="Sending…">Request revision</SubmitButton>
+                  <SubmitButton className={`${secondaryButton} mt-3 w-full border-rose-300/30 text-rose-100 hover:border-rose-300/60`} pendingLabel="Sending…">Reject permanently</SubmitButton>
                 </form>
               </div>
             </Card>

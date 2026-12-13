@@ -28,7 +28,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const pageNumber = Number.parseInt(pageParam ?? "0", 10);
   const page = Number.isSafeInteger(pageNumber) && pageNumber >= 0 ? Math.min(pageNumber, 40000) : 0;
   const db = adminDb();
-  const [profileResult, categoriesResult, tasksResult, documentResult, attemptResult, readiness, approvedDocument, pendingDocuments, openWorkResult, reviewWorkResult] = await Promise.all([
+  const [profileResult, categoriesResult, tasksResult, documentResult, attemptResult, readiness, approvedDocument, pendingDocuments, openWorkResult, reviewWorkResult, rejectedWorkResult] = await Promise.all([
     db.from("gamdir_profiles").select("email,tier_level,role,wallet_balance_usd").eq("id", userId).maybeSingle(),
     db.from("gamdir_categories").select("id,name").order("name").limit(500),
     db.rpc("list_gamdir_public_tasks", { p_query: query || null, p_category: category || null, p_offset: page * CATALOG_PAGE_SIZE, p_limit: CATALOG_PAGE_SIZE }),
@@ -39,6 +39,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     db.from("gamdir_verifications").select("id").eq("user_id", userId).eq("status", "pending").limit(1).maybeSingle(),
     db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).eq("user_id", userId).in("status", ["assigned", "in_progress"]),
     db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "submitted"),
+    db.from("gamdir_task_submissions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "rejected"),
   ]);
   if (profileResult.error || !profileResult.data) redirect("/login?error=status");
   const profile = profileResult.data;
@@ -65,6 +66,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     unavailable: qualification.unavailable,
   });
   const nextStep = nextQualificationStep(steps);
+  const rejectedWorkCount = rejectedWorkResult.error ? 0 : rejectedWorkResult.count ?? 0;
   const rejectedReason = rejectionReason(qualification.document);
   // Only the explicit not-approved exception permits a new submission; unexpected RPC errors fail closed.
   const documentsNotApproved = approvedDocument.error?.code === "P0001" && approvedDocument.error.message.includes("documents_not_approved");
@@ -95,6 +97,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
 
       {rejectedReason && <div className="mt-6"><RejectionBanner reason={rejectedReason} /></div>}
+      {rejectedWorkCount > 0 && <div role="status" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-400/40 bg-red-500/[.12] px-4 py-3.5 text-sm text-red-100">
+        <p className="flex items-center gap-2 font-semibold"><span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-red-500 text-xs font-bold text-white">!</span>Task Rejected - You cannot retry {rejectedWorkCount === 1 ? "this task" : "these tasks"}.</p>
+        <Link href="/dashboard/tasks?view=rejected" className="shrink-0 rounded-lg border border-red-300/40 px-3 py-1.5 text-xs font-medium text-red-50 transition hover:bg-red-500/20">View rejected {rejectedWorkCount === 1 ? "task" : "tasks"} →</Link>
+      </div>}
       {!rejectedReason && nextStep && !qualification.qualified && <p className="mt-6 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-white/[.08] bg-[#101c2a] px-4 py-3 text-xs leading-5 text-slate-400"><span className="font-mono text-[10px] uppercase tracking-[.14em] text-[#7edfcf]">Next step</span><span className="text-slate-200">{nextStep.title}.</span><span>{nextStep.detail}</span>{nextStep.cta && <Link href={nextStep.href} className="font-medium text-[#8de7d9] hover:text-white">{nextStep.cta} →</Link>}</p>}      <div className="mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">Open work tickets</p><p className="mt-3 text-3xl font-semibold tracking-tight">{openWorkResult.error ? "—" : openWorkResult.count ?? 0}</p><Link href="/dashboard/tasks" className="mt-2 inline-block text-[11px] font-medium text-[#86e7d8] hover:underline">Open work queue ↗</Link></div>
         <div className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5"><p className="text-xs text-slate-400">In QA review</p><p className="mt-3 text-3xl font-semibold tracking-tight text-amber-200">{reviewWorkResult.error ? "—" : reviewWorkResult.count ?? 0}</p><p className="mt-2 text-[11px] text-slate-500">Submissions checked by the research team</p></div>
@@ -103,7 +109,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_280px]">
         <section className="rounded-xl border border-white/[.08] bg-[#101c2a] p-5 sm:p-6" aria-label="Application progress">
-          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Six steps to task access</h2><p className="mt-1 text-xs text-slate-500">Start with the AI voice interview. An administrator reviews it before document upload, then an 8/10 written assessment unlocks tasks.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[.17em] text-[#7edfcf]">Application tracker</p><h2 className="mt-2 text-lg font-semibold">Six steps to task access</h2><p className="mt-1 text-xs text-slate-500">Start with the AI voice interview, which is scored automatically (40/100 passes), then upload your documents and pass the 8/10 written assessment to unlock tasks.</p></div><Link href="/dashboard/activity" className="text-xs text-[#8de7d9] hover:text-white">View activity ↗</Link></div>
           <div className="mt-5"><ProgressTracker steps={steps} /></div>
         </section>
         <WorkerRail qualification={qualification} nextHref={qualification.qualified ? "#marketplace" : nextStep?.href ?? "/dashboard/verify"} nextLabel={qualification.qualified ? "Open marketplace" : nextStep?.cta ?? "Continue qualification"} />

@@ -15,6 +15,7 @@ const errorCopy: Record<string, { status: number; message: string }> = {
   interview_not_required: { status: 409, message: "Your voice interview is already approved." },
   interview_already_open: { status: 409, message: "You already have an interview in progress or awaiting review." },
   interview_attempt_limit: { status: 429, message: "You have reached the interview limit for today. Please try again tomorrow." },
+  interview_attempts_exhausted: { status: 403, message: "You have used all 10 interview attempts. The voice interview is now permanently locked for this account." },
   interview_question_invalid: { status: 502, message: "The interview question could not be prepared. Please retry." },
   interview_room_invalid: { status: 500, message: "The interview room could not be prepared. Please retry." },
 };

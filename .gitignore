@@ -10,3 +10,4 @@ node_modules/
 .screens/
 seed-assets/
 scripts/
+.vercel

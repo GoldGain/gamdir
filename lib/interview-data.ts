@@ -3,7 +3,7 @@ import "server-only";
 import { adminDb } from "@/lib/db";
 import type { InterviewAnswer, InterviewQuestion, InterviewRecord, InterviewStatus } from "@/lib/interview-policy";
 
-const COLUMNS = "id,user_id,status,attempt_number,room_name,questions,answers,current_index,overall_score,recommendation,summary,final_question,final_transcript,final_answer,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
+const COLUMNS = "id,user_id,status,attempt_number,room_name,questions,answers,current_index,overall_score,recommendation,summary,auto_approved,final_question,final_transcript,final_answer,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
 
 function questions(value: unknown): InterviewQuestion[] {
   if (!Array.isArray(value)) return [];
@@ -55,6 +55,7 @@ export function normalizeInterview(row: Record<string, unknown>): InterviewRecor
     overall_score: row.overall_score === null || row.overall_score === undefined ? null : Number(row.overall_score),
     recommendation,
     summary: typeof row.summary === "string" ? row.summary : null,
+    auto_approved: row.auto_approved === true,
     final_question: typeof row.final_question === "string" ? row.final_question : null,
     final_transcript: typeof row.final_transcript === "string" ? row.final_transcript : null,
     final_answer: typeof row.final_answer === "string" ? row.final_answer : null,
@@ -82,4 +83,14 @@ export async function getInterviewById(interviewId: string): Promise<InterviewRe
   const { data, error } = await adminDb().from("gamdir_voice_interviews").select(COLUMNS).eq("id", interviewId).maybeSingle();
   if (error || !data) return null;
   return normalizeInterview(data as Record<string, unknown>);
+}
+
+export async function getInterviewAttemptUsage(userId: string): Promise<{ used: number; failed: number; error: boolean }> {
+  const db = adminDb();
+  const [total, failed] = await Promise.all([
+    db.from("gamdir_voice_interviews").select("id", { count: "exact", head: true }).eq("user_id", userId),
+    db.from("gamdir_voice_interviews").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "rejected"),
+  ]);
+  if (total.error || failed.error) return { used: 0, failed: 0, error: true };
+  return { used: total.count ?? 0, failed: failed.count ?? 0, error: false };
 }

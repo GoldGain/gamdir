@@ -12,13 +12,14 @@ import { ticketStatus } from "@/lib/task-work";
 export const metadata: Metadata = { title: "My work queue", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 export const dynamic = "force-dynamic";
 
-type View = "all" | "active" | "review" | "approved";
+type View = "all" | "active" | "review" | "approved" | "rejected";
 
 const VIEWS: { key: View; label: string }[] = [
   { key: "all", label: "All tickets" },
   { key: "active", label: "To do" },
   { key: "review", label: "In review" },
   { key: "approved", label: "Approved" },
+  { key: "rejected", label: "Rejected" },
 ];
 
 export default async function MyTasksPage({ searchParams }: { searchParams: Promise<{ view?: string; submitted?: string }> }) {
@@ -51,11 +52,12 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
   const active = decorated.filter((item) => ["pending", "in_progress", "revision"].includes(item.status));
   const review = decorated.filter((item) => item.status === "submitted");
   const approved = decorated.filter((item) => item.status === "approved");
+  const rejected = decorated.filter((item) => item.status === "rejected");
   const cancelled = decorated.filter((item) => item.status === "cancelled");
-  const shown = view === "active" ? active : view === "review" ? review : view === "approved" ? approved : [...active, ...review, ...approved, ...cancelled];
+  const shown = view === "active" ? active : view === "review" ? review : view === "approved" ? approved : view === "rejected" ? rejected : [...active, ...review, ...approved, ...rejected, ...cancelled];
   const earned = approved.reduce((sum, item) => sum + (item.ticket.is_sample ? 0 : Number(item.ticket.pay_rate_usd)), 0);
   const wallet = Number(profile.wallet_balance_usd ?? 0);
-  const counts: Record<View, number> = { all: tickets.length, active: active.length, review: review.length, approved: approved.length };
+  const counts: Record<View, number> = { all: tickets.length, active: active.length, review: review.length, approved: approved.length, rejected: rejected.length };
 
   return (
     <main id="main-content" className="min-h-screen bg-[#09111c] text-white">
@@ -83,7 +85,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
           <div className="rounded-xl border border-white/[.08] bg-[#0e1b2a] p-5">
             <p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">Open tickets</p>
             <p className="mt-3 font-mono text-3xl font-semibold tracking-tight text-white">{active.length}</p>
-            <p className="mt-2 text-[11px] text-slate-500">{active.filter((item) => item.status === "revision").length} awaiting revision</p>
+            <p className="mt-2 text-[11px] text-slate-500">{rejected.length > 0 ? `${rejected.length} permanently rejected` : "No rejected tasks"}</p>
           </div>
           <div className="rounded-xl border border-white/[.08] bg-[#0e1b2a] p-5">
             <p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">In QA review</p>
@@ -135,6 +137,13 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
           <p className="pb-2.5 text-[11px] text-slate-500">Private to your account</p>
         </div>
 
+        {rejected.length > 0 && view !== "rejected" && (
+          <p role="status" className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-red-400/35 bg-red-500/[.10] px-4 py-3 text-sm font-medium text-red-100">
+            <span aria-hidden="true" className="grid h-5 w-5 place-items-center rounded-full bg-red-500 text-[11px] font-bold text-white">!</span>
+            {rejected.length} task{rejected.length === 1 ? " was" : "s were"} rejected permanently. Task Rejected - You cannot retry {rejected.length === 1 ? "this task" : "these tasks"}.
+          </p>
+        )}
+
         <section aria-label="Tickets" className="mt-6">
           {boardResult.error ? null : shown.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-white/10 bg-white/[.015] px-6 py-16 text-center">
@@ -142,7 +151,7 @@ export default async function MyTasksPage({ searchParams }: { searchParams: Prom
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="4" y="4" width="16" height="17" rx="2" /><path d="M8 3v3m8-3v3M8 11h8M8 15h5" /></svg>
               </span>
               <p className="mt-4 text-sm font-medium text-white">{view === "all" ? "No work tickets yet" : `No ${VIEWS.find((item) => item.key === view)?.label.toLowerCase()} tickets`}</p>
-              <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-slate-500">When the Gamdir research team assigns you a brief, it appears here as a private work ticket with its instructions, rate and due date.</p>
+              <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-slate-500">{view === "rejected" ? "Rejected tasks are permanent: they cannot be retried, revised or reassigned to you." : "When the Gamdir research team assigns you a brief, it appears here as a private work ticket with its instructions, rate and due date."}</p>
               <Link href="/dashboard#marketplace" className="mt-5 inline-flex rounded-lg border border-white/12 px-4 py-2.5 text-xs text-slate-200 hover:text-white">Explore training briefs →</Link>
             </div>
           ) : (

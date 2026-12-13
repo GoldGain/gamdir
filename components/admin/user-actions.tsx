@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { banAndNotifyInvalidCertificate, sendReminder, setAccountStatus } from "@/app/admin/actions";
+import { banAndNotifyInvalidCertificate, blockIpAddress, sendReminder, setAccountStatus, unblockIpAddress } from "@/app/admin/actions";
 import { Modal, SubmitButton } from "@/components/admin/dialog";
 import { dangerButton, fieldClass, primaryButton, quietButton } from "@/components/admin/ui";
 
@@ -56,6 +56,47 @@ export function ReminderButton({ userId }: { userId: string }) {
       <input type="hidden" name="user_id" value={userId} />
       <SubmitButton className={quietButton} pendingLabel="Sending…">Send reminder</SubmitButton>
     </form>
+  );
+}
+
+export function BlockIpDialog({ ip, country, banned }: { ip: string; country: string | null; banned: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (banned) {
+    return (
+      <form action={unblockIpAddress}>
+        <input type="hidden" name="ip_address" value={ip} />
+        <input type="hidden" name="return_to" value="users" />
+        <SubmitButton className={`${quietButton} !border-rose-300/30 !text-rose-100 hover:!border-rose-300/60`} pendingLabel="Unblocking…">Unblock IP</SubmitButton>
+      </form>
+    );
+  }
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/[.12] px-3 py-2 text-[11px] font-semibold text-red-100 transition hover:border-red-400/70 hover:bg-red-500/20" aria-haspopup="dialog">
+        Block IP
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Block this IP address" description={`${ip}${country ? ` · ${country}` : ""}`}>
+        <form action={blockIpAddress} className="space-y-4">
+          <input type="hidden" name="ip_address" value={ip} />
+          <input type="hidden" name="return_to" value="users" />
+          <div className="rounded-xl border border-rose-300/20 bg-rose-400/[.06] px-4 py-3 text-xs leading-5 text-rose-100">
+            Every visitor on this network will immediately see the white Access Denied page, including users with an active session. Administrator accounts always bypass IP and country bans.
+          </div>
+          <label className="block text-xs text-slate-300">
+            Reason (stored in the audit log)
+            <input name="reason" required minLength={4} maxLength={600} defaultValue="This network is not permitted to access Gamdir." className={fieldClass} />
+          </label>
+          <label className="block text-xs text-slate-300">
+            Expires (optional)
+            <input type="datetime-local" name="banned_until" className={fieldClass} />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
+            <SubmitButton className={dangerButton} pendingLabel="Blocking…">Block IP</SubmitButton>
+          </div>
+        </form>
+      </Modal>
+    </>
   );
 }
 

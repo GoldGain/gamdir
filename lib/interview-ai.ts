@@ -226,5 +226,5 @@ export async function answerFinalQuestion(transcript: string): Promise<string> {
 export function interviewSummary(overallScore: number, fallbackCount: number) {
   const recommendation = recommendationFor(overallScore);
   const fallbackNote = fallbackCount > 0 ? ` ${fallbackCount} answer${fallbackCount === 1 ? " was" : "s were"} scored with the deterministic fallback because the AI service was briefly unavailable.` : "";
-  return `Completed ${INTERVIEW_QUESTION_COUNT} of ${INTERVIEW_QUESTION_COUNT} questions. Average score ${overallScore}/100; AI recommendation: ${recommendation}. Final decision requires administrator review.${fallbackNote}`;
+  return `Completed ${INTERVIEW_QUESTION_COUNT} of ${INTERVIEW_QUESTION_COUNT} questions. Average score ${overallScore}/100; AI recommendation: ${recommendation}. Scores of 40/100 or higher are approved automatically.${fallbackNote}`;
 }

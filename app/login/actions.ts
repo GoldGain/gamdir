@@ -7,6 +7,7 @@ import { sendGamdirAuthEmail } from "@/lib/auth-email";
 import { clearSuccessfulLoginRateLimits, enforceAuthRateLimit, requestIpBucketValue } from "@/lib/auth-rate-limit";
 import { loginRateSubjects } from "@/lib/login-policy";
 import { setSession, verifyPassword } from "@/lib/session";
+import { isRequestBlockedFor } from "@/lib/access-control-server";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DUMMY_PASSWORD_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`;
@@ -51,6 +52,9 @@ export async function signIn(formData: FormData) {
     redirect("/login?message=confirm");
   }
 
+  const { data: profile } = await adminDb().from("gamdir_profiles").select("tier_level,role").eq("id", account.id).maybeSingle();
+  if (await isRequestBlockedFor(account.email, profile?.role)) redirect("/access-denied");
+
   try {
     await setSession(account.id, account.session_version);
   } catch {
@@ -59,7 +63,6 @@ export async function signIn(formData: FormData) {
   after(async () => {
     await clearSuccessfulLoginRateLimits(ip, email);
   });
-  const { data: profile } = await adminDb().from("gamdir_profiles").select("tier_level,role").eq("id", account.id).maybeSingle();
   if (profile?.role === "admin") redirect("/admin");
   redirect("/dashboard");
 }

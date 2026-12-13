@@ -3,9 +3,10 @@ import { requireAdmin } from "@/lib/admin";
 import { adminDb } from "@/lib/db";
 import { formatUsd } from "@/lib/currency";
 import { adminErrorCopy, adminUpdatedCopy, mailSuffixCopy } from "@/lib/admin-messages";
+import { countryName } from "@/lib/countries";
 import AdminNotice from "../notice";
 import { Badge, Card, Empty, ErrorBanner, PageHeader, Pager, TableHead, TableShell, fieldClass, formatDateTime } from "@/components/admin/ui";
-import { AccountStatusDialog, ReminderButton } from "@/components/admin/user-actions";
+import { AccountStatusDialog, BlockIpDialog, ReminderButton } from "@/components/admin/user-actions";
 import { setWalletBalance } from "../actions";
 import { PAGE_SIZE, pageIndex, searchTerm } from "../data";
 
@@ -49,6 +50,16 @@ export default async function UserManagementPage({ searchParams }: { searchParam
   ]);
 
   const users = (usersResult.data ?? []) as AdminUser[];
+
+  const networkResult = users.length
+    ? await db.from("gamdir_profiles").select("id,last_ip,last_country,last_seen_at").in("id", users.map((user) => user.user_id)).limit(100)
+    : { data: [] as { id: string; last_ip: string | null; last_country: string | null; last_seen_at: string | null }[], error: null };
+  const networks = new Map((networkResult.data ?? []).map((row) => [row.id, row]));
+  const listedIps = [...new Set((networkResult.data ?? []).map((row) => row.last_ip).filter((ip): ip is string => Boolean(ip)))];
+  const ipBanResult = listedIps.length
+    ? await db.from("ip_bans").select("ip_address,is_active,banned_until").in("ip_address", listedIps).limit(100)
+    : { data: [] as { ip_address: string; is_active: boolean; banned_until: string | null }[], error: null };
+  const bannedIps = new Set((ipBanResult.data ?? []).filter((ban) => ban.is_active && (!ban.banned_until || Date.parse(ban.banned_until) > Date.now())).map((ban) => ban.ip_address));
   const total = users[0]?.total_count ? Number(users[0].total_count) : 0;
   const notice = params.updated ? `${adminUpdatedCopy[params.updated] ?? "Record updated."}${mailSuffixCopy(params.mail)}` : null;
 
@@ -87,7 +98,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
         ) : (
           <>
             <TableShell caption="All Gamdir accounts" minWidth={1080}>
-              <TableHead columns={["User", "Status", "Qualification", "Wallet", "Actions"]} />
+              <TableHead columns={["User", "Status", "Network", "Qualification", "Wallet", "Actions"]} />
               <tbody>
                 {users.map((user) => {
                   const isAdmin = user.role === "admin";
@@ -101,6 +112,21 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                       <td className="px-4 py-4">
                         <Badge tone={user.status === "banned" ? "red" : "green"}>{user.status}</Badge>
                         {user.ban_reason && <p className="mt-2 max-w-48 text-[10px] leading-4 text-slate-500">{user.ban_reason}</p>}
+                      </td>
+                      <td className="px-4 py-4">
+                        {(() => {
+                          const network = networks.get(user.user_id);
+                          const ip = network?.last_ip ?? null;
+                          const country = network?.last_country ?? null;
+                          return (
+                            <div className="max-w-56 space-y-1.5">
+                              <p className="font-mono text-[11px] text-slate-200">{ip ?? <span className="text-slate-600">No IP recorded</span>}</p>
+                              <p className="text-[11px] text-slate-400">{country ? `${countryName(country)} (${country})` : <span className="text-slate-600">No country recorded</span>}</p>
+                              {network?.last_seen_at && <p className="font-mono text-[10px] text-slate-600">Seen {formatDateTime(network.last_seen_at)}</p>}
+                              {ip && !isAdmin && <div className="pt-0.5"><BlockIpDialog ip={ip} country={country} banned={bannedIps.has(ip)} /></div>}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-4">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -136,7 +162,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
             <Pager basePath="/admin/users" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ q: query }} />
           </>
         )}
-        <p className="mt-3 text-[11px] leading-5 text-slate-600">A ban increments the session version, blocks sign-in and protected routes, and sends the suspension email. Administrators and your own account are protected here.</p>
+        <p className="mt-3 text-[11px] leading-5 text-slate-600">A ban increments the session version, blocks sign-in and protected routes, and sends the suspension email. Administrators and your own account are protected here. IP and country blocks are enforced by the request proxy; administrator accounts always bypass them. Manage all network blocks in <a href="/admin/settings" className="text-[#8de7d9] underline underline-offset-4">Global Settings</a>.</p>
       </section>
     </div>
   );

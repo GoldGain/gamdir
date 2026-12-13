@@ -17,7 +17,7 @@ const errorCopy: Record<string, string> = {
   review: "The interview decision could not be saved. No onboarding stage was changed.",
 };
 
-const COLUMNS = "id,user_id,status,attempt_number,questions,answers,current_index,overall_score,recommendation,summary,final_question,final_transcript,final_answer,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
+const COLUMNS = "id,user_id,status,attempt_number,questions,answers,current_index,overall_score,recommendation,summary,auto_approved,final_question,final_transcript,final_answer,started_at,last_activity_at,completed_at,reviewed_at,rejection_reason,created_at";
 
 function scoreTone(score: number | null) {
   if (score === null) return "neutral" as const;
@@ -58,21 +58,21 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
   const unavailable = Boolean(pending.error || decided.error || approvedCount.error || accounts.error || verifications.error);
 
   return <div className="space-y-8">
-    <PageHeader eyebrow="Operations / Onboarding" title="Voice Interviews" description="Listen to each AI voice interview, read the full transcript and evaluation, then approve document upload or reject with a reason the applicant will see." />
+    <PageHeader eyebrow="Operations / Onboarding" title="Voice Interviews" description="Interviews scoring 40/100 or higher are approved automatically, and scores below 40 are rejected automatically with a Try Again option (10 attempts maximum). This page is now for monitoring and the legacy manual review queue." />
 
     {params.error && <AdminNotice error message={errorCopy[params.error] ?? "The interview decision failed."} />}
     {params.updated && <AdminNotice error={false} message={params.updated === "approved" ? "Interview approved. Document upload is now unlocked for the applicant." : "Interview rejected. The applicant will see your reason and can retake it."} />}
     {unavailable && <ErrorBanner>Some interview data could not be loaded. Do not make a decision until the transcript, audio and scores load reliably.</ErrorBanner>}
 
     <section aria-label="Voice interview metrics" className="grid gap-3 sm:grid-cols-3">
-      <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Awaiting review</p><p className="mt-2 font-mono text-2xl text-white">{pending.error ? "—" : pendingRecords.length}</p><p className="mt-2 text-[11px] text-slate-500">Completed five-question interviews</p></Card>
+      <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Awaiting manual review</p><p className="mt-2 font-mono text-2xl text-white">{pending.error ? "—" : pendingRecords.length}</p><p className="mt-2 text-[11px] text-slate-500">Legacy attempts only; new interviews decide automatically</p></Card>
       <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Approved all-time</p><p className="mt-2 font-mono text-2xl text-white">{approvedCount.error ? "—" : approvedCount.count ?? 0}</p><p className="mt-2 text-[11px] text-slate-500">Applicants with interview-gated access</p></Card>
       <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Questions per interview</p><p className="mt-2 font-mono text-2xl text-white">5</p><p className="mt-2 text-[11px] text-slate-500">Generated, scored and securely transcribed</p></Card>
     </section>
 
     <section>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-lg font-semibold">Awaiting review</h2>
+        <h2 className="text-lg font-semibold">Legacy manual review queue</h2>
         <p className="text-[11px] text-slate-500">Oldest completed first · audio streams privately to admins only</p>
       </div>
       {!pendingRecords.length
@@ -159,6 +159,8 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
               <div className="flex flex-wrap items-center gap-3">
                 <p className="text-sm font-medium text-white">{displayName(interview.user_id)}</p>
                 <Badge tone={interview.status === "approved" ? "green" : interview.status === "rejected" ? "red" : "neutral"}>{interview.status === "approved" ? "Approved" : interview.status === "rejected" ? "Rejected" : "Expired"}</Badge>
+                {interview.auto_approved && <Badge tone="blue">Auto-approved · 40+</Badge>}
+                {interview.status === "rejected" && interview.rejection_reason?.startsWith("Your interview score was") && <Badge tone="red">Auto-rejected · below 40</Badge>}
                 <span className="font-mono text-[10px] text-slate-500">{interview.overall_score === null ? "no score" : `${Math.round(interview.overall_score)}/100`} · attempt {interview.attempt_number}</span>
               </div>
               <span className="font-mono text-[10px] text-slate-500">{interview.reviewed_at ? formatDateTime(interview.reviewed_at) : "Not reviewed"}</span>
