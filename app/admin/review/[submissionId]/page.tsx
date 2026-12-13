@@ -56,7 +56,7 @@ type Bundle = {
 };
 
 const STATUS_TONE: Record<string, Tone> = { submitted: "amber", approved: "green", rejected: "red" };
-const STATUS_LABEL: Record<string, string> = { submitted: "Awaiting review", approved: "Approved", rejected: "Revision requested" };
+const STATUS_LABEL: Record<string, string> = { submitted: "Awaiting review", approved: "Approved", rejected: "Rejected permanently" };
 
 export default async function SubmissionReviewPage({ params, searchParams }: { params: Promise<{ submissionId: string }>; searchParams: Promise<{ error?: string; updated?: string; amount?: string }> }) {
   const { submissionId } = await params;
@@ -97,7 +97,7 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
     <div className="space-y-6">
       {query.error && <AdminNotice key={`error-${query.error}`} error message={adminErrorCopy[query.error] ?? "The review operation was not completed."} />}
       {query.updated === "approved" && <AdminNotice key="approved" error={false} message={Number(query.amount ?? 0) > 0 ? `Work approved. ${formatUsd(Number(query.amount))} was credited to ${worker.name || worker.email}'s wallet.` : "Practice work approved. No payment was credited."} />}
-      {query.updated === "rejected" && <AdminNotice key="rejected" error={false} message="Revision requested. The worker can reopen the ticket and resubmit their work." />}
+      {query.updated === "rejected" && <AdminNotice key="rejected" error={false} message="Task rejected permanently. The worker cannot reopen or resubmit this ticket." />}
 
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">

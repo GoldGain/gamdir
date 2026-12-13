@@ -37,7 +37,7 @@ type ReviewRow = {
 const FILTERS = [
   { key: "submitted", label: "Awaiting review" },
   { key: "approved", label: "Approved" },
-  { key: "rejected", label: "Revisions" },
+  { key: "rejected", label: "Rejected" },
   { key: "all", label: "All submissions" },
 ];
 
@@ -84,7 +84,7 @@ export default async function TaskReviewPage({ searchParams }: { searchParams: P
       <section aria-label="Review summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Awaiting review</p><p className="mt-2 font-mono text-2xl text-amber-200">{pendingResult.error ? "—" : pendingResult.count ?? 0}</p></Card>
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Approved</p><p className="mt-2 font-mono text-2xl text-[#8bf1e2]">{approvedResult.error ? "—" : approvedResult.count ?? 0}</p></Card>
-        <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Revisions requested</p><p className="mt-2 font-mono text-2xl text-rose-200">{rejectedResult.error ? "—" : rejectedResult.count ?? 0}</p></Card>
+        <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Rejected permanently</p><p className="mt-2 font-mono text-2xl text-rose-200">{rejectedResult.error ? "—" : rejectedResult.count ?? 0}</p></Card>
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Approved payouts</p><p className="mt-2 font-mono text-2xl text-white">{paidResult.error ? "—" : formatUsd(paid)}</p></Card>
       </section>
 
@@ -141,7 +141,7 @@ export default async function TaskReviewPage({ searchParams }: { searchParams: P
                       </td>
                       <td className="px-4 py-4 text-[11px] text-slate-400">{formatDateTime(row.submitted_at)}</td>
                       <td className="px-4 py-4 font-mono text-xs text-slate-200">{row.is_sample ? "Practice" : formatUsd(row.pay_rate_usd)}</td>
-                      <td className="px-4 py-4"><Badge tone={STATUS_TONE[row.status] ?? "neutral"}>{row.status === "rejected" ? "Revision" : row.status}</Badge>{row.reviewed_at && <p className="mt-1 text-[10px] text-slate-600">{formatDateTime(row.reviewed_at)}</p>}</td>
+                      <td className="px-4 py-4"><Badge tone={STATUS_TONE[row.status] ?? "neutral"}>{row.status === "rejected" ? "Rejected" : row.status}</Badge>{row.reviewed_at && <p className="mt-1 text-[10px] text-slate-600">{formatDateTime(row.reviewed_at)}</p>}</td>
                       <td className="px-4 py-4 text-right"><Link href={`/admin/review/${row.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2ee6c8] px-3 py-2 text-[11px] font-semibold text-[#06211d] transition hover:bg-[#7bf3e3]">{row.status === "submitted" ? "Review work" : "View"} <span aria-hidden="true">→</span></Link></td>
                     </tr>
                   );
