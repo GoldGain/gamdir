@@ -14,15 +14,22 @@ import {
   REJECTED_TASK_MESSAGE,
   ticketStatusMeta,
   validateSubmission,
+  type AnnotationTool,
   type BoxAnnotation,
   type EvidenceFile,
+  type KeypointAnnotation,
+  type LidarBoxAnnotation,
   type MediaSegment,
+  type PolygonAnnotation,
   type TextSpan,
   type WorkType,
 } from "@/lib/task-work";
 import TextAnnotator from "@/components/worker/text-annotator";
 import MediaAnnotator from "@/components/worker/media-annotator";
 import { EvidenceUploader } from "@/components/worker/evidence-uploader";
+import PolygonAnnotator from "@/components/worker/polygon-annotator";
+import KeypointAnnotator from "@/components/worker/keypoint-annotator";
+import LidarViewer, { type LidarBox, type LidarPoint } from "@/components/worker/lidar-viewer";
 
 const ImageAnnotator = dynamic(() => import("@/components/worker/image-annotator"), {
   ssr: false,
@@ -50,13 +57,17 @@ export type WorkspaceTask = {
   requiresUpload: boolean;
   submissionId: string | null;
   submissionStatus: string | null;
-  payload: { boxes?: BoxAnnotation[]; spans?: TextSpan[]; segments?: MediaSegment[]; transcript?: string; overallNotes?: string; rubric?: string } | null;
+  payload: { boxes?: BoxAnnotation[]; polygons?: PolygonAnnotation[]; keypoints?: KeypointAnnotation[]; lidarBoxes?: LidarBoxAnnotation[]; spans?: TextSpan[]; segments?: MediaSegment[]; transcript?: string; overallNotes?: string; rubric?: string } | null;
   evidence: (EvidenceFile & { url: string | null })[];
   workerNotes: string | null;
   reviewerNote: string | null;
   submittedAt: string | null;
   reviewedAt: string | null;
   payoutAmountUsd: number | null;
+  annotationTool: AnnotationTool | null;
+  deviceRequirement: string | null;
+  difficulty: number | null;
+  assetMetadata: Record<string, unknown> | null;
 };
 
 const STEPS = ["Brief", "Annotate", "Submit", "QA review", "Paid"];
@@ -77,6 +88,9 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
   const steps = useMemo(() => instructionSteps(task.instructions), [task.instructions]);
   const [status, setStatus] = useState(task.assignmentStatus);
   const [boxes, setBoxes] = useState<BoxAnnotation[]>(task.payload?.boxes ?? []);
+  const [polygons, setPolygons] = useState<PolygonAnnotation[]>(task.payload?.polygons ?? []);
+  const [keypoints, setKeypoints] = useState<KeypointAnnotation[]>(task.payload?.keypoints ?? []);
+  const [lidarBoxes, setLidarBoxes] = useState<LidarBoxAnnotation[]>(task.payload?.lidarBoxes ?? []);
   const [spans, setSpans] = useState<TextSpan[]>(task.payload?.spans ?? []);
   const [segments, setSegments] = useState<MediaSegment[]>(task.payload?.segments ?? []);
   const [transcript, setTranscript] = useState(task.payload?.transcript ?? "");
@@ -97,14 +111,14 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
 
   async function submit() {
     setError(null);
-    const problem = validateSubmission({ workType: task.workType, boxes, spans, segments, evidence, requiresUpload: task.requiresUpload });
+    const problem = validateSubmission({ workType: task.workType, annotationTool: task.annotationTool, boxes, polygons, keypoints, lidarBoxes, spans, segments, evidence, requiresUpload: task.requiresUpload });
     if (problem) { setError(problem); document.getElementById("workspace-tool")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     setSubmitting(true);
     const result = await submitTaskWork({
       assignmentId: task.assignmentId,
       workType: task.workType,
       sourceLength: (task.sourceText ?? "").length,
-      boxes, spans, segments,
+      boxes, polygons, keypoints, lidarBoxes, spans, segments,
       transcript, notes, rubric, evidence,
     });
     if (!result.ok) { setError(result.error ?? "The submission failed."); setSubmitting(false); return; }
@@ -114,6 +128,10 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
 
   const currentStep = stepIndex(status, task.submissionStatus);
   const rate = task.isSample ? 0 : task.payRateUsd;
+  const annotationTool = task.annotationTool ?? (task.workType === "image" ? "box" : task.workType === "text" ? "text" : task.workType === "video" ? "video_scrub" : null);
+  const lidarPoints: LidarPoint[] = Array.isArray(task.assetMetadata?.points)
+    ? task.assetMetadata.points as LidarPoint[]
+    : Array.from({ length: 120 }, (_, index) => ({ x: ((index * 17) % 38) - 19, y: ((index * 29) % 24) - 12, z: ((index * 11) % 8) / 2, intensity: (index % 10) / 10 }));
 
   return (
     <div id="main-content" className="min-h-screen bg-[#08111c] text-white">
@@ -255,9 +273,12 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
               </div>
             </div>
             <div className="p-4 sm:p-5">
-              {task.workType === "image" && (
+              {task.workType === "image" && annotationTool === "box" && (
                 <ImageAnnotator imageUrl={task.mediaUrl} labels={task.labels.length ? task.labels : ["Object"]} boxes={boxes} onChange={setBoxes} disabled={readOnly} />
               )}
+              {task.workType === "image" && annotationTool === "polygon" && <PolygonAnnotator polygons={polygons} labels={task.labels.length ? task.labels : ["Region"]} onChange={setPolygons} disabled={readOnly} />}
+              {task.workType === "image" && annotationTool === "keypoint" && <KeypointAnnotator keypoints={keypoints.map((point) => ({ ...point, visibility: point.visibility === "outside" ? "not_visible" : point.visibility }))} onChange={(next) => setKeypoints(next)} disabled={readOnly} />}
+              {task.workType === "image" && annotationTool === "lidar" && <LidarViewer points={lidarPoints} boxes={lidarBoxes as LidarBox[]} labels={task.labels.length ? task.labels : ["Object"]} onChange={(next) => setLidarBoxes(next as LidarBoxAnnotation[])} disabled={readOnly} />}
               {(task.workType === "text" || task.workType === "response") && (
                 <TextAnnotator text={task.sourceText ?? ""} labels={task.labels.length ? task.labels : ["Entity"]} spans={spans} onChange={setSpans} disabled={readOnly} />
               )}

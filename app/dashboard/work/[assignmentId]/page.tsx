@@ -4,7 +4,7 @@ import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
 import { getWorkerQualification } from "@/components/worker-qualification";
 import TaskWorkspace, { type WorkspaceTask } from "@/components/worker/task-workspace";
-import { isWorkType, normalizeLabelSet, type EvidenceFile } from "@/lib/task-work";
+import { isWorkType, normalizeLabelSet, type AnnotationTool, type EvidenceFile } from "@/lib/task-work";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Task workspace", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
@@ -63,6 +63,7 @@ export default async function TaskWorkspacePage({ params }: { params: Promise<{ 
   const { data, error } = await db.rpc("worker_get_gamdir_task_workspace", { p_user_id: userId, p_assignment_id: assignmentId });
   const row = ((data ?? []) as Row[])[0];
   if (error || !row) notFound();
+  const { data: taskMetadata } = await db.from("gamdir_tasks").select("annotation_tool,device_requirement,difficulty,asset_metadata").eq("id", row.task_id).maybeSingle();
 
   const rawEvidence = Array.isArray(row.submission_evidence) ? row.submission_evidence : [];
   const evidence = (await Promise.all(rawEvidence.slice(0, 12).map(async (item) => {
@@ -106,6 +107,10 @@ export default async function TaskWorkspacePage({ params }: { params: Promise<{ 
     submittedAt: row.submitted_at,
     reviewedAt: row.reviewed_at,
     payoutAmountUsd: row.payout_amount_usd == null ? null : Number(row.payout_amount_usd),
+    annotationTool: (taskMetadata?.annotation_tool as AnnotationTool | null) ?? (row.work_type === "image" ? "box" : row.work_type === "text" ? "text" : row.work_type === "video" ? "video_scrub" : null),
+    deviceRequirement: taskMetadata?.device_requirement ?? null,
+    difficulty: taskMetadata?.difficulty == null ? null : Number(taskMetadata.difficulty),
+    assetMetadata: (taskMetadata?.asset_metadata as Record<string, unknown> | null) ?? null,
   };
 
   return <TaskWorkspace task={task} />;

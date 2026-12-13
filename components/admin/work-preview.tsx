@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { WORK_TYPE_META, type BoxAnnotation, type EvidenceFile, type MediaSegment, type SubmissionPayload, type TextSpan, type WorkType } from "@/lib/task-work";
+import { WORK_TYPE_META, type BoxAnnotation, type EvidenceFile, type KeypointAnnotation, type MediaSegment, type PolygonAnnotation, type SubmissionPayload, type TextSpan, type WorkType } from "@/lib/task-work";
 
 const LABEL_COLORS = ["#64a6ff", "#2ee6c8", "#f0c36b", "#c4a7ff", "#ff9db5", "#8ee08a", "#ffb86b", "#7ee0e8"];
 
@@ -34,7 +34,7 @@ function LabelChip({ label, labels }: { label: string; labels: string[] }) {
   );
 }
 
-function ImagePreview({ url, boxes, labels }: { url: string | null; boxes: BoxAnnotation[]; labels: string[] }) {
+function ImagePreview({ url, boxes, polygons, keypoints, labels }: { url: string | null; boxes: BoxAnnotation[]; polygons: PolygonAnnotation[]; keypoints: KeypointAnnotation[]; labels: string[] }) {
   const [dims, setDims] = useState<{ width: number; height: number } | null>(null);
   if (!url) return <EmptyTool>The task image URL is missing, so boxes cannot be rendered.</EmptyTool>;
   return (
@@ -58,6 +58,12 @@ function ImagePreview({ url, boxes, labels }: { url: string | null; boxes: BoxAn
             <span className="absolute -top-5 left-0 whitespace-nowrap rounded-sm px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#04121a]" style={{ background: colorFor(box.label, labels) }}>{index + 1} · {box.label}</span>
           </span>
         ))}
+        {dims && polygons.length > 0 && <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${dims.width} ${dims.height}`} preserveAspectRatio="none" aria-label="Submitted polygon overlays">
+          {polygons.map((polygon) => <polygon key={polygon.id} points={polygon.points.map((point) => `${point.x},${point.y}`).join(" ")} fill={`${colorFor(polygon.label, labels)}2a`} stroke={colorFor(polygon.label, labels)} strokeWidth={Math.max(2, dims.width / 500)} />)}
+        </svg>}
+        {dims && keypoints.length > 0 && <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${dims.width} ${dims.height}`} preserveAspectRatio="none" aria-label="Submitted keypoint overlays">
+          {keypoints.map((point) => <g key={point.id}><circle cx={point.x} cy={point.y} r={Math.max(4, dims.width / 140)} fill={point.visibility === "occluded" ? "#f0c36b" : "#2ee6c8"} stroke="#08111c" strokeWidth={2} /><text x={point.x + 8} y={point.y - 8} fill="#fff" fontSize={Math.max(10, dims.width / 100)}>{point.label}</text></g>)}
+        </svg>}
       </div>
       <BoxTable boxes={boxes} labels={labels} />
     </div>
@@ -207,6 +213,9 @@ function EvidenceList({ evidence }: { evidence: PreviewEvidence[] }) {
 export default function WorkPreview({ workType, mediaUrl, sourceText, labels, payload, evidence }: Props) {
   const meta = WORK_TYPE_META[workType];
   const boxes = payload?.boxes ?? [];
+  const polygons = payload?.polygons ?? [];
+  const keypoints = payload?.keypoints ?? [];
+  const lidarBoxes = payload?.lidarBoxes ?? [];
   const spans = payload?.spans ?? [];
   const segments = payload?.segments ?? [];
   return (
@@ -215,7 +224,8 @@ export default function WorkPreview({ workType, mediaUrl, sourceText, labels, pa
         <p className="text-sm font-semibold text-white">{meta.tool}</p>
         <span className="font-mono text-[10px] uppercase tracking-[.12em] text-slate-500">Read-only submission</span>
       </div>
-      {workType === "image" && <ImagePreview url={mediaUrl} boxes={boxes} labels={labels} />}
+      {workType === "image" && <ImagePreview url={mediaUrl} boxes={polygons.length || keypoints.length ? [] : boxes} polygons={polygons} keypoints={keypoints} labels={labels} />}
+      {workType === "image" && lidarBoxes.length > 0 && <div className="rounded-xl border border-white/[.08] bg-[#060d16] p-4"><p className="font-mono text-[9px] uppercase tracking-[.14em] text-slate-500">3D LiDAR JSON / precision review</p><p className="mt-2 text-xs text-slate-400">{lidarBoxes.length} cuboid{lidarBoxes.length === 1 ? "" : "s"} submitted. Verify center coordinates, dimensions, yaw and class against the point cloud.</p><pre className="mt-3 max-h-72 overflow-auto rounded-lg bg-black/20 p-3 text-[10px] leading-5 text-slate-300">{JSON.stringify(lidarBoxes, null, 2)}</pre></div>}
       {(workType === "text" || workType === "response") && <TextPreview text={sourceText} spans={spans} labels={labels} />}
       {(workType === "audio" || workType === "video") && <MediaPreview url={mediaUrl} kind={workType} segments={segments} labels={labels} transcript={payload?.transcript ?? ""} />}
       {workType === "response" && payload?.rubric && (

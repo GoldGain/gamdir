@@ -1,4 +1,5 @@
 export type WorkType = "image" | "text" | "audio" | "video" | "response";
+export type AnnotationTool = "box" | "polygon" | "keypoint" | "lidar" | "video_scrub" | "text";
 
 export const WORK_TYPES: WorkType[] = ["image", "text", "audio", "video", "response"];
 
@@ -69,11 +70,17 @@ export function instructionSteps(instructions: string | null | undefined): { tit
 }
 
 export type BoxAnnotation = { id: string; x: number; y: number; width: number; height: number; label: string; note?: string };
+export type PolygonAnnotation = { id: string; points: { x: number; y: number }[]; label: string; closed?: boolean; note?: string };
+export type KeypointAnnotation = { id: string; x: number; y: number; label: string; visibility: "visible" | "occluded" | "not_visible" | "outside"; note?: string };
+export type LidarBoxAnnotation = { id: string; x: number; y: number; z: number; width: number; depth: number; height: number; rotation?: number; label: string; note?: string };
 export type TextSpan = { id: string; start: number; end: number; label: string; text: string };
 export type MediaSegment = { id: string; start: number; end: number; label: string; text?: string };
 
 export type SubmissionPayload = {
   boxes?: BoxAnnotation[];
+  polygons?: PolygonAnnotation[];
+  keypoints?: KeypointAnnotation[];
+  lidarBoxes?: LidarBoxAnnotation[];
   spans?: TextSpan[];
   segments?: MediaSegment[];
   transcript?: string;
@@ -86,13 +93,20 @@ export type EvidenceFile = { path: string; name: string; size: number; type: str
 
 export function validateSubmission(input: {
   workType: WorkType;
+  annotationTool?: AnnotationTool | null;
   boxes: BoxAnnotation[];
+  polygons?: PolygonAnnotation[];
+  keypoints?: KeypointAnnotation[];
+  lidarBoxes?: LidarBoxAnnotation[];
   spans: TextSpan[];
   segments: MediaSegment[];
   evidence: EvidenceFile[];
   requiresUpload: boolean;
 }): string | null {
-  if (input.workType === "image" && input.boxes.length === 0) return "Draw at least one labelled bounding box before submitting.";
+  if (input.workType === "image" && input.annotationTool === "polygon" && (input.polygons?.length ?? 0) === 0) return "Complete at least one closed polygon before submitting.";
+  if (input.workType === "image" && input.annotationTool === "keypoint" && (input.keypoints?.length ?? 0) === 0) return "Place at least one labelled keypoint before submitting.";
+  if (input.workType === "image" && input.annotationTool === "lidar" && (input.lidarBoxes?.length ?? 0) === 0) return "Place at least one 3D box before submitting.";
+  if (input.workType === "image" && (!input.annotationTool || input.annotationTool === "box") && input.boxes.length === 0) return "Draw at least one labelled bounding box before submitting.";
   if ((input.workType === "text" || input.workType === "response") && input.spans.length === 0) return "Highlight at least one labelled entity before submitting.";
   if ((input.workType === "audio" || input.workType === "video") && input.segments.length === 0 && input.evidence.length === 0) {
     return "Add at least one labelled segment, or upload the requested media, before submitting.";

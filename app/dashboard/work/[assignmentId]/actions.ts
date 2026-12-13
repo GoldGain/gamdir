@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
-import type { EvidenceFile, MediaSegment, SubmissionPayload, TextSpan, BoxAnnotation } from "@/lib/task-work";
+import type { EvidenceFile, KeypointAnnotation, LidarBoxAnnotation, MediaSegment, PolygonAnnotation, SubmissionPayload, TextSpan, BoxAnnotation } from "@/lib/task-work";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -64,11 +64,49 @@ function cleanEvidence(value: unknown): EvidenceFile[] {
   });
 }
 
+function cleanPolygons(value: unknown): PolygonAnnotation[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 200).flatMap((item) => {
+    const polygon = item as Partial<PolygonAnnotation>;
+    const points = Array.isArray(polygon.points) ? polygon.points.slice(0, 200).flatMap((point) => {
+      const p = point as { x?: unknown; y?: unknown };
+      const x = Number(p.x), y = Number(p.y);
+      return Number.isFinite(x) && Number.isFinite(y) ? [{ x: Math.max(0, x), y: Math.max(0, y) }] : [];
+    }) : [];
+    if (points.length < 3 || typeof polygon.label !== "string") return [];
+    return [{ id: typeof polygon.id === "string" ? polygon.id.slice(0, 80) : `polygon-${Date.now()}`, points, label: cleanText(polygon.label, 60), closed: true, note: cleanText(polygon.note, 240) }];
+  });
+}
+
+function cleanKeypoints(value: unknown): KeypointAnnotation[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 400).flatMap((item) => {
+    const point = item as Partial<KeypointAnnotation>;
+    const x = Number(point.x), y = Number(point.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || typeof point.label !== "string") return [];
+    const visibility = point.visibility === "occluded" || point.visibility === "not_visible" || point.visibility === "outside" ? point.visibility : "visible";
+    return [{ id: typeof point.id === "string" ? point.id.slice(0, 80) : `keypoint-${Date.now()}`, x: Math.max(0, x), y: Math.max(0, y), label: cleanText(point.label, 60), visibility, note: cleanText(point.note, 240) }];
+  });
+}
+
+function cleanLidarBoxes(value: unknown): LidarBoxAnnotation[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 200).flatMap((item) => {
+    const box = item as Partial<LidarBoxAnnotation>;
+    const x = Number(box.x), y = Number(box.y), z = Number(box.z), width = Number(box.width), depth = Number(box.depth), height = Number(box.height);
+    if (![x, y, z, width, depth, height].every(Number.isFinite) || width <= 0 || depth <= 0 || height <= 0 || typeof box.label !== "string") return [];
+    return [{ id: typeof box.id === "string" ? box.id.slice(0, 80) : `lidar-${Date.now()}`, x, y, z, width, depth, height, rotation: Number.isFinite(Number(box.rotation)) ? Number(box.rotation) : 0, label: cleanText(box.label, 60), note: cleanText(box.note, 240) }];
+  });
+}
+
 export async function submitTaskWork(input: {
   assignmentId: string;
   workType: string;
   sourceLength: number;
   boxes: unknown;
+  polygons: unknown;
+  keypoints: unknown;
+  lidarBoxes: unknown;
   spans: unknown;
   segments: unknown;
   transcript: unknown;
@@ -81,12 +119,25 @@ export async function submitTaskWork(input: {
   if (!UUID.test(input.assignmentId)) return { ok: false, error: "That work ticket could not be found." };
 
   const boxes = cleanBoxes(input.boxes);
+  const polygons = cleanPolygons(input.polygons);
+  const keypoints = cleanKeypoints(input.keypoints);
+  const lidarBoxes = cleanLidarBoxes(input.lidarBoxes);
   const spans = cleanSpans(input.spans, Math.max(0, Number(input.sourceLength) || 0));
   const segments = cleanSegments(input.segments);
   const evidence = cleanEvidence(input.evidence);
+  const databaseBoxes = boxes.length > 0 ? boxes : polygons.length > 0
+    ? [{ id: "polygon-envelope", x: Math.min(...polygons.flatMap((polygon) => polygon.points.map((point) => point.x))), y: Math.min(...polygons.flatMap((polygon) => polygon.points.map((point) => point.y))), width: 4, height: 4, label: polygons[0].label }]
+    : keypoints.length > 0
+      ? [{ id: "keypoint-envelope", x: keypoints[0].x, y: keypoints[0].y, width: 4, height: 4, label: keypoints[0].label }]
+      : lidarBoxes.length > 0
+        ? [{ id: "lidar-envelope", x: 0, y: 0, width: 4, height: 4, label: lidarBoxes[0].label }]
+        : [];
   const payload: SubmissionPayload = {
     version: 1,
-    boxes,
+    boxes: databaseBoxes,
+    polygons,
+    keypoints,
+    lidarBoxes,
     spans,
     segments,
     transcript: cleanText(input.transcript, 8000),
@@ -94,7 +145,7 @@ export async function submitTaskWork(input: {
     rubric: cleanText(input.rubric, 2000),
   };
   const workType = input.workType;
-  if (workType === "image" && boxes.length === 0) return { ok: false, error: "Draw at least one labelled box before submitting." };
+  if (workType === "image" && databaseBoxes.length === 0) return { ok: false, error: "Complete the annotation tool before submitting." };
   if ((workType === "text" || workType === "response") && spans.length === 0) return { ok: false, error: "Highlight at least one labelled entity before submitting." };
   if ((workType === "audio" || workType === "video") && segments.length === 0 && evidence.length === 0) {
     return { ok: false, error: "Add at least one labelled segment or upload the requested media." };
