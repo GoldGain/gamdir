@@ -59,7 +59,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
   const ipBanResult = listedIps.length
     ? await db.from("ip_bans").select("ip_address,is_active,banned_until").in("ip_address", listedIps).limit(100)
     : { data: [] as { ip_address: string; is_active: boolean; banned_until: string | null }[], error: null };
-  const bannedIps = new Set((ipBanResult.data ?? []).filter((ban) => ban.is_active && (!ban.banned_until || Date.parse(ban.banned_until) > Date.now())).map((ban) => ban.ip_address));
+  const bannedIps = new Set((ipBanResult.data ?? []).filter((ban) => ban.is_active && (!ban.banned_until || Date.parse(ban.banned_until) > Date.now())).map((ban) => ban.ip_address.split("/")[0]));
   const total = users[0]?.total_count ? Number(users[0].total_count) : 0;
   const notice = params.updated ? `${adminUpdatedCopy[params.updated] ?? "Record updated."}${mailSuffixCopy(params.mail)}` : null;
 
@@ -116,7 +116,8 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                       <td className="px-4 py-4">
                         {(() => {
                           const network = networks.get(user.user_id);
-                          const ip = network?.last_ip ?? null;
+                          // Postgres inet values arrive with a /32 or /128 mask.
+                          const ip = network?.last_ip?.split("/")[0] ?? null;
                           const country = network?.last_country ?? null;
                           return (
                             <div className="max-w-56 space-y-1.5">

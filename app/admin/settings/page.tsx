@@ -143,16 +143,17 @@ export default async function GlobalSettingsPage({ searchParams }: { searchParam
             <ul className="mt-4 space-y-2">
               {ipBans.map((ban) => {
                 const live = isBlockedNow(ban);
+                const address = ban.ip_address.split("/")[0];
                 return (
-                  <li key={ban.ip_address} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 ${live ? "border-rose-300/25 bg-rose-400/[.05]" : "border-white/[.07] bg-white/[.02]"}`}>
+                  <li key={address} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 ${live ? "border-rose-300/25 bg-rose-400/[.05]" : "border-white/[.07] bg-white/[.02]"}`}>
                     <div className="min-w-0">
-                      <p className="flex flex-wrap items-center gap-2 font-mono text-sm text-white">{ban.ip_address} <Badge tone={live ? "red" : "neutral"}>{live ? "Blocked" : ban.is_active ? "Expired" : "Lifted"}</Badge></p>
+                      <p className="flex flex-wrap items-center gap-2 font-mono text-sm text-white">{address} <Badge tone={live ? "red" : "neutral"}>{live ? "Blocked" : ban.is_active ? "Expired" : "Lifted"}</Badge></p>
                       <p className="mt-1 text-[11px] leading-5 text-slate-400">{ban.reason}</p>
                       <p className="mt-1 font-mono text-[10px] text-slate-600">{ban.banned_until ? `Expires ${formatDateTime(ban.banned_until)}` : "Permanent"} · added {formatDateTime(ban.created_at)}</p>
                     </div>
                     {ban.is_active && (
                       <form action={unblockIpAddress}>
-                        <input type="hidden" name="ip_address" value={ban.ip_address} />
+                        <input type="hidden" name="ip_address" value={address} />
                         <input type="hidden" name="return_to" value="settings" />
                         <button className="rounded-lg border border-white/12 px-3 py-2 text-[11px] font-medium text-slate-200 transition hover:border-[#2ee6c8]/40 hover:text-white">Unblock</button>
                       </form>
