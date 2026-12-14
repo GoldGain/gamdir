@@ -55,7 +55,7 @@ export function qualificationSteps(input: {
 
   const access: QualificationStep = qualified
     ? { id: 4, key: "access", title: "Task Access Unlocked", description: "Open eligible paid research tasks.", state: "unlocked", label: "Unlocked", detail: "Your voice interview and documents are approved.", href: "/dashboard/tasks", cta: "View tasks" }
-    : { id: 4, key: "access", title: "Task Access", description: "Open eligible paid research tasks.", state: "locked", label: "Locked", detail: !interviewApproved ? "Unlocks after the voice interview passes." : !document ? "Unlocks after you submit your documents." : documentApproved ? "Finalizing your task access." : "Unlocks after administrator document approval.", href: "/dashboard/tasks", cta: null };
+    : { id: 4, key: "access", title: "Task Access", description: "Open eligible paid research tasks.", state: "locked", label: "Locked", detail: !interviewApproved ? "Unlocks after the voice interview passes and both documents are approved." : !document ? "Unlocks after you submit your documents." : documentApproved ? "Finalizing your task access." : "Unlocks after administrator document approval.", href: "/dashboard/tasks", cta: null };
 
   const steps = [interviewStep, documents, documentReview, access];
   if (input.unavailable) return steps.map((step) => ({ ...step, state: "locked" as const, label: "Unavailable", detail: "Qualification status could not be confirmed. Refresh before continuing.", cta: null }));
