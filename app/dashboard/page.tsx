@@ -8,7 +8,6 @@ import { getWorkerQualification } from "@/components/worker-qualification";
 import { VerificationModalProvider } from "@/components/verification-modal";
 import { adminDb } from "@/lib/db";
 import { formatUsd } from "@/lib/currency";
-import { getReviewReadiness } from "@/lib/review-readiness";
 import { currentUserId } from "@/lib/session";
 import { WorkerRail } from "@/components/worker-workspace";
 import { ProgressTracker } from "@/components/worker/progress-tracker";
@@ -20,6 +19,22 @@ export const metadata: Metadata = { title: "Contributor dashboard", robots: { in
 
 const CATALOG_PAGE_SIZE = 24;
 
+
+/** Never leave the dashboard waiting forever on a degraded auxiliary query. */
+async function withTimeout<T>(promise: PromiseLike<T>, fallback: T, timeoutMs = 5000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(promise),
+      new Promise<T>((resolve) => { timer = setTimeout(() => resolve(fallback), timeoutMs); }),
+    ]);
+  } catch {
+    return fallback;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ verified?: string; interview?: string; category?: string; q?: string; page?: string }> }) {
   const userId = await currentUserId();
   if (!userId) redirect("/login");
@@ -28,28 +43,24 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const pageNumber = Number.parseInt(pageParam ?? "0", 10);
   const page = Number.isSafeInteger(pageNumber) && pageNumber >= 0 ? Math.min(pageNumber, 40000) : 0;
   const db = adminDb();
-  const [profileResult, categoriesResult, tasksResult, documentResult, attemptResult, readiness, approvedDocument, pendingDocuments, openWorkResult, reviewWorkResult, rejectedWorkResult] = await Promise.all([
-    db.from("gamdir_profiles").select("email,tier_level,role,wallet_balance_usd").eq("id", userId).maybeSingle(),
-    db.from("gamdir_categories").select("id,name").order("name").limit(500),
-    db.rpc("list_gamdir_public_tasks", { p_query: query || null, p_category: category || null, p_offset: page * CATALOG_PAGE_SIZE, p_limit: CATALOG_PAGE_SIZE }),
-    db.from("gamdir_verifications").select("status").eq("user_id", userId).order("submitted_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
-    db.from("gamdir_assessment_attempts").select("review_status").eq("user_id", userId).order("submitted_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
-    getReviewReadiness(),
-    db.rpc("require_gamdir_approved_documents", { p_user_id: userId }),
-    db.from("gamdir_verifications").select("id").eq("user_id", userId).eq("status", "pending").limit(1).maybeSingle(),
-    db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).eq("user_id", userId).in("status", ["assigned", "in_progress"]),
-    db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "submitted"),
-    db.from("gamdir_task_submissions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "rejected"),
+  const failed = (message: string) => ({ message, details: "", hint: "", code: "TIMEOUT", name: "PostgrestError", toJSON: () => ({ message }) });
+  const [profileResult, categoriesResult, tasksResult, documentResult, openWorkResult, reviewWorkResult, rejectedWorkResult] = await Promise.all([
+    withTimeout<any>(db.from("gamdir_profiles").select("email,tier_level,role,wallet_balance_usd").eq("id", userId).maybeSingle(), { data: null, error: failed("Profile lookup timed out") }),
+    withTimeout<any>(db.from("gamdir_categories").select("id,name").order("name").limit(500), { data: [], error: failed("Category lookup timed out") }),
+    withTimeout<any>(db.rpc("list_gamdir_public_tasks", { p_query: query || null, p_category: category || null, p_offset: page * CATALOG_PAGE_SIZE, p_limit: CATALOG_PAGE_SIZE }), { data: [], error: failed("Catalog lookup timed out") }),
+    withTimeout<any>(db.from("gamdir_verifications").select("status").eq("user_id", userId).order("submitted_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(), { data: null, error: failed("Document lookup timed out") }),
+    withTimeout<any>(db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).eq("user_id", userId).in("status", ["assigned", "in_progress"]), { data: null, error: failed("Work lookup timed out"), count: null }),
+    withTimeout<any>(db.from("gamdir_task_assignments").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "submitted"), { data: null, error: failed("Review lookup timed out"), count: null }),
+    withTimeout<any>(db.from("gamdir_task_submissions").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "rejected"), { data: null, error: failed("Rejection lookup timed out"), count: null }),
   ]);
-  if (profileResult.error || !profileResult.data) redirect("/login?error=status");
+  if (profileResult.error || !profileResult.data) throw new Error("dashboard_profile_unavailable");
   const profile = profileResult.data;
   const tier = Number(profile.tier_level ?? 0);
-  const qualification = await getWorkerQualification(userId, tier);
-  const latestInterview = await getLatestInterview(userId);
+  const qualification = await withTimeout<any>(getWorkerQualification(userId, tier), { qualified: false, writtenQualified: false, unavailable: true, document: null, attempt: null });
+  const latestInterview = await withTimeout<any>(getLatestInterview(userId), { record: null, error: true });
   // Strict order: voice interview -> documents -> document review -> tasks.
   if (!qualification.unavailable && !latestInterview.error && profile.role !== "admin" && !qualification.qualified && !qualification.manualOverride) {
     if (latestInterview.record?.status !== "approved") redirect("/dashboard/interview");
-    if (qualification.document?.status !== "approved") redirect("/dashboard/verify");
   }
   const document = documentResult.data;
   const steps = qualificationSteps({
@@ -66,12 +77,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const nextStep = nextQualificationStep(steps);
   const rejectedWorkCount = rejectedWorkResult.error ? 0 : rejectedWorkResult.count ?? 0;
   const rejectedReason = rejectionReason(qualification.document);
-  // Only the explicit not-approved exception permits a new submission; unexpected RPC errors fail closed.
-  const documentsNotApproved = approvedDocument.error?.code === "P0001" && approvedDocument.error.message.includes("documents_not_approved");
-  const allowDocumentSubmission = !documentResult.error && !attemptResult.error && !pendingDocuments.error && !readiness.error && readiness.ready && documentsNotApproved && document?.status !== "pending" && !pendingDocuments.data;
+  const interviewPassed = latestInterview.record?.status === "approved";
+  const allowDocumentSubmission = !documentResult.error && interviewPassed && document?.status !== "pending" && document?.status !== "approved";
   const rows = (tasksResult.data ?? []) as (WorkerTaskRow & { category_name: string | null; total_count: number | string })[];
   const totalCatalog = rows[0]?.total_count == null ? 0 : Number(rows[0].total_count);
-  const allCategories = categoriesResult.data ?? [];
+  const allCategories = (categoriesResult.data ?? []) as { id: string; name: string }[];
   const catMap = new Map(allCategories.map((item) => [item.id, item.name]));
   const categories = allCategories;
   const live = rows;

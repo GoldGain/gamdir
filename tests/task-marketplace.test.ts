@@ -54,6 +54,13 @@ test("the seed creates 1,024 title-distinct unpaid archived hidden practice temp
 
 test("worker catalog sends bound search and category values with page offsets beyond row 1,000", () => {
   const dashboard = source("app/dashboard/page.tsx");
+const taskCard = source("components/task-card.tsx");
+
+test("dashboard keeps passed-interview workers on the dashboard while documents are pending", () => {
+  assert.match(dashboard, /const interviewPassed = latestInterview\.record\?\.status === "approved"/);
+  assert.doesNotMatch(dashboard, /if \(qualification\.document\?\.status !== "approved"\) redirect\("\/dashboard\/verify"\)/);
+  assert.match(taskCard, /🔒 Locked · Verify to open/);
+});
   assert.match(dashboard, /rpc\("list_gamdir_public_tasks", \{[\s\S]*p_query: query \|\| null,[\s\S]*p_category: category \|\| null,[\s\S]*p_offset: page \* CATALOG_PAGE_SIZE/);
   assert.match(dashboard, /CATALOG_PAGE_SIZE = 24/);
   assert.doesNotMatch(dashboard, /\.limit\(1000\)/);

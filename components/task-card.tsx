@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useVerificationModal } from "@/components/verification-modal";
-import { FormattedText } from "@/components/formatted-text";
-import { normalizeInstructionText } from "@/lib/task-work";
 
 export type TaskCardProps = {
   id: string;
@@ -71,7 +69,7 @@ export function TaskCard({ id, title, category, description, tier, payRateUsd, v
       const body = await response.json();
       if (controller.signal.aborted || request.current !== controller) return;
       if (response.ok && typeof body.instructions === "string" && typeof body.isSample === "boolean" && (typeof body.pay === "string" || body.pay === null) && (!body.isSample || body.pay === null)) {
-        setDetails({ instructions: normalizeInstructionText(body.instructions), isSample: body.isSample, pay: body.pay });
+        setDetails({ instructions: body.instructions, isSample: body.isSample, pay: body.pay });
       } else if (response.status === 403 && body.code === "QUALIFICATION_REQUIRED" && !verified) {
         // Use the shared verification form for users already known to need verification.
         dismissBrief();
@@ -96,14 +94,14 @@ export function TaskCard({ id, title, category, description, tier, payRateUsd, v
     <button type="button" onClick={openBrief} aria-haspopup="dialog" className="group flex min-h-48 w-full flex-col rounded-xl border border-white/[.08] bg-[#111e2d] p-5 text-left transition hover:-translate-y-0.5 hover:border-[#5be0cd]/30 hover:bg-[#152536] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7eb6ff]">
       <div className="flex items-start justify-between gap-3"><span className="rounded-md border border-[#88a6bd]/15 bg-[#1b2b3c] px-2.5 py-1 text-[10px] font-medium text-[#b2c7d8]">{category}</span><span className="shrink-0 text-[10px] font-medium text-[#69dfcf]">Paid research task</span></div>
       <h3 className="mt-5 text-[15px] font-semibold leading-snug text-white">{title}</h3>
-      <p className="mt-2 line-clamp-3 text-[13px] leading-5 text-slate-400">{normalizeInstructionText(description)}</p>
-      <div className="mt-auto flex items-center justify-between gap-3 border-t border-white/[.07] pt-4 text-[11px]"><span className="text-slate-300">{`$${payRateUsd.toFixed(2)} per task`}</span><span className="font-medium text-[#85e8d9]">{verified ? "View brief" : "Verify to open"} <span aria-hidden="true">↗</span></span></div>
+      <p className="mt-2 line-clamp-3 text-[13px] leading-5 text-slate-400">{description}</p>
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-white/[.07] pt-4 text-[11px]"><span className="text-slate-300">{`$${payRateUsd.toFixed(2)} per task`}</span><span className="font-medium text-[#85e8d9]">{verified ? "View brief" : "🔒 Locked · Verify to open"} <span aria-hidden="true">↗</span></span></div>
     </button>
     <dialog ref={dialog} onCancel={closeBrief} onClose={() => { if (!dialog.current?.open) closeBrief(); }} aria-labelledby={headingId} className="m-auto max-h-[85vh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl border border-white/10 bg-[#111e2d] p-6 text-white shadow-2xl backdrop:bg-black/75 sm:p-8">
       <div className="flex items-start justify-between gap-4"><div><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-[#7ee3d4]">{details ? "Paid research brief · rate shown" : "Brief access"}</p><h2 id={headingId} className="mt-3 text-xl font-semibold">{title}</h2></div><button type="button" onClick={dismissBrief} aria-label="Close brief" className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:border-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7eb6ff]">Close</button></div>
       {loading && <p role="status" className="mt-5 text-sm text-slate-300">Checking access to this brief…</p>}
       {error && <div role="alert" className="mt-5 rounded-xl border border-amber-300/15 bg-amber-300/[.05] p-4 text-sm leading-6 text-amber-100"><p>{errors[error]}</p>{error === "AUTH_REQUIRED" && <Link href="/login" className="mt-3 inline-block font-medium text-[#91bdff] underline">Sign in</Link>}{error === "QUALIFICATION_REQUIRED" && <Link href="/dashboard/verify" className="mt-3 inline-block font-medium text-[#91bdff] underline">View verification status</Link>}</div>}
-      {details && <><div className="mt-4"><FormattedText text={description} className="text-sm leading-6 text-slate-300" /></div><div className="mt-6 rounded-xl border border-white/[.08] bg-[#0b1523] p-4"><p className="text-[10px] uppercase tracking-[.15em] text-slate-500">Briefing notes</p><div className="mt-2"><FormattedText text={details.instructions || "No additional briefing notes are available."} className="text-sm leading-6 text-slate-300" /></div></div><div className="mt-5 rounded-xl border border-white/[.08] bg-white/[.025] p-4 text-xs leading-5 text-slate-400">{`Rate: ${details.pay ?? `$${payRateUsd.toFixed(2)}`} per completed task. Ask a Gamdir administrator to assign this brief before starting.`}</div></>}
+      {details && <><p className="mt-4 text-sm leading-6 text-slate-300">{description}</p><div className="mt-6 rounded-xl border border-white/[.08] bg-[#0b1523] p-4"><p className="text-[10px] uppercase tracking-[.15em] text-slate-500">Briefing notes</p><p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-300">{details.instructions || "No additional briefing notes are available."}</p></div><div className="mt-5 rounded-xl border border-white/[.08] bg-white/[.025] p-4 text-xs leading-5 text-slate-400">{`Rate: ${details.pay ?? `$${payRateUsd.toFixed(2)}`} per completed task. Ask a Gamdir administrator to assign this brief before starting.`}</div></>}
     </dialog>
   </>;
 }
