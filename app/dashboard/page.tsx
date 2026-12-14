@@ -60,10 +60,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const tier = Number(profile.tier_level ?? 0);
   const qualification = await withTimeout<any>(getWorkerQualification(userId, tier), { qualified: false, writtenQualified: false, unavailable: true, document: null, attempt: null });
   const latestInterview = await withTimeout<any>(getLatestInterview(userId), { record: null, error: true });
-  // Strict order: voice interview -> documents -> document review -> tasks.
-  if (!qualification.unavailable && !latestInterview.error && profile.role !== "admin" && !qualification.qualified && !qualification.manualOverride) {
-    if (latestInterview.record?.status !== "approved") redirect("/dashboard/interview");
-  }
+  // The dashboard is always the stable landing page. Unqualified workers see the
+  // onboarding prompt and locked task cards; only detail access is gated server-side.
   const document = documentResult.data;
   const steps = qualificationSteps({
     document: qualification.document,

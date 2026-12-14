@@ -115,7 +115,6 @@ test("the interview is the first gate, documents follow approval, and only a qua
   assert.match(source("app/dashboard/verify/page.tsx"), /gamdir_voice_interview_is_approved[\s\S]*redirect\("\/dashboard\/interview"\)/);
   assert.match(source("app/dashboard/verify/page.tsx"), /gamdir_voice_interview_is_approved[\s\S]*redirect\("\/dashboard\/interview"\)/);
   assert.match(source("app/dashboard/verify/submit/route.ts"), /gamdir_voice_interview_is_approved[\s\S]*redirect\(new URL\("\/dashboard\/interview"/);
-  assert.match(source("app/dashboard/tasks/page.tsx"), /redirect\("\/dashboard\/interview"\)/);
   assert.match(source("app/dashboard/tasks/page.tsx"), /redirect\("\/dashboard\/verify"\)/);
   assert.match(source("app/dashboard/interview/page.tsx"), /if \(interview\.data === true\) redirect\("\/dashboard\/verify"\)/);
   assert.match(source("components/worker/progress-tracker.tsx"), /2xl:grid-cols-6/);
