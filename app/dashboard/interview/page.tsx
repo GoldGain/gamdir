@@ -27,11 +27,24 @@ export const metadata: Metadata = { title: "AI voice interview", robots: { index
 
 const journey = [
   { label: "AI voice interview", href: "/dashboard/interview" },
-  { label: "Interview result", href: "/dashboard/interview" },
-  { label: "Documents", href: "/dashboard/verify" },
-  { label: "Document review", href: "/dashboard/verify" },
+  { label: "Certificate & Resume", href: "/dashboard/verify" },
+  { label: "Admin document review", href: "/dashboard/verify" },
   { label: "Task access", href: "/dashboard/tasks" },
 ];
+
+async function withTimeout<T>(promise: PromiseLike<T>, fallback: T, timeoutMs = 5000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(promise),
+      new Promise<T>((resolve) => { timer = setTimeout(() => resolve(fallback), timeoutMs); }),
+    ]);
+  } catch {
+    return fallback;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function Journey({ active }: { active: number }) {
   return (
@@ -137,11 +150,11 @@ export default async function InterviewPage() {
   if (!userId) redirect("/login");
   const db = adminDb();
   const [profileResult, interview, completion, latest, usage] = await Promise.all([
-    db.from("gamdir_profiles").select("email,role,tier_level,voice_interview_exempt").eq("id", userId).maybeSingle(),
-    db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }),
-    db.rpc("gamdir_qualification_is_complete", { p_user_id: userId }),
-    getLatestInterview(userId),
-    getInterviewAttemptUsage(userId),
+    withTimeout<any>(db.from("gamdir_profiles").select("email,role,tier_level,voice_interview_exempt").eq("id", userId).maybeSingle(), { data: null, error: { message: "Profile lookup timed out" } }),
+    withTimeout<any>(db.rpc("gamdir_voice_interview_is_approved", { p_user_id: userId }), { data: false, error: { message: "Interview status lookup timed out" } }),
+    withTimeout<any>(db.rpc("gamdir_qualification_is_complete", { p_user_id: userId }), { data: false, error: { message: "Qualification lookup timed out" } }),
+    withTimeout<any>(getLatestInterview(userId), { record: null, error: true }),
+    withTimeout<any>(getInterviewAttemptUsage(userId), { used: 0, failed: 0, error: true }),
   ]);
   const profile = profileResult.data;
   if (profileResult.error || !profile) redirect("/login?error=status");
@@ -194,9 +207,9 @@ export default async function InterviewPage() {
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div>
             <Link href="/dashboard" className="text-xs text-slate-500 transition hover:text-white">← Contributor workspace</Link>
-            <p className="mt-6 flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[.2em] text-[#7edfcf]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Onboarding · Step {activeStatus === "pending_review" ? "2" : "1"} of 6 · {attemptsRemaining} of {INTERVIEW_MAX_ATTEMPTS} attempts left</p>
+            <p className="mt-6 flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[.2em] text-[#7edfcf]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Onboarding · Step {activeStatus === "pending_review" ? "1" : "1"} of 4 · {attemptsRemaining} of {INTERVIEW_MAX_ATTEMPTS} attempts left</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-.045em] sm:text-[40px]">Your AI voice interview</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">This is the first step of onboarding. Complete a short spoken interview and our AI interviewer scores how you communicate and reason about quality. A score of 40/100 or higher approves you automatically and unlocks document upload — no admin wait. Below 40, you can try again, up to {INTERVIEW_MAX_ATTEMPTS} attempts in total.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">This is the first step of onboarding. Complete a short spoken interview and our AI interviewer scores how you communicate and reason about quality. A score of 40/100 or higher completes this step and unlocks document upload; administrator approval is still required for your documents before tasks open. Below 40, you can try again, up to {INTERVIEW_MAX_ATTEMPTS} attempts in total.</p>
           </div>
           <div className="flex flex-col items-end gap-3">
             <span className={`rounded-full border px-3.5 py-2 text-[11px] font-medium ${activeStatus === "pending_review" ? "border-amber-300/30 bg-amber-300/[.07] text-amber-100" : activeStatus === "rejected" ? "border-rose-300/30 bg-rose-400/[.07] text-rose-100" : "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.06] text-[#9dfff2]"}`}>{headerTone}</span>

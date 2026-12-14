@@ -60,6 +60,8 @@ test("dashboard keeps passed-interview workers on the dashboard while documents 
   assert.match(dashboard, /const interviewPassed = latestInterview\.record\?\.status === "approved"/);
   assert.doesNotMatch(dashboard, /if \(qualification\.document\?\.status !== "approved"\) redirect\("\/dashboard\/verify"\)/);
   assert.match(taskCard, /🔒 Locked · Verify to open/);
+  assert.match(source("app/dashboard/interview/page.tsx"), /withTimeout/);
+  assert.match(source("app/dashboard/interview/page.tsx"), /status could not be confirmed/);
 });
   assert.match(dashboard, /rpc\("list_gamdir_public_tasks", \{[\s\S]*p_query: query \|\| null,[\s\S]*p_category: category \|\| null,[\s\S]*p_offset: page \* CATALOG_PAGE_SIZE/);
   assert.match(dashboard, /CATALOG_PAGE_SIZE = 24/);
