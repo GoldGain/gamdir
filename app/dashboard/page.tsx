@@ -15,6 +15,7 @@ import { RejectionBanner } from "@/components/worker/rejection-banner";
 import { nextQualificationStep, qualificationSteps, rejectionReason } from "@/lib/qualification-steps";
 import { getLatestInterview } from "@/lib/interview-data";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Contributor dashboard", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
 const CATALOG_PAGE_SIZE = 24;
@@ -36,7 +37,8 @@ async function withTimeout<T>(promise: PromiseLike<T>, fallback: T, timeoutMs = 
 }
 
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ verified?: string; interview?: string; category?: string; q?: string; page?: string }> }) {
-  const userId = await currentUserId();
+  const userId = await withTimeout(currentUserId(), "__session_timeout__");
+  if (userId === "__session_timeout__") throw new Error("dashboard_session_unavailable");
   if (!userId) redirect("/login");
   const { verified: verifiedParam, interview: interviewParam, category, q, page: pageParam } = await searchParams;
   const query = (q ?? "").trim().slice(0, 100);

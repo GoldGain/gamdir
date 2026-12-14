@@ -146,7 +146,8 @@ function StatusPanel({ status, overallScore, recommendation, summary, rejectionR
 }
 
 export default async function InterviewPage() {
-  const userId = await currentUserId();
+  const userId = await withTimeout(currentUserId(), "__session_timeout__");
+  if (userId === "__session_timeout__") throw new Error("dashboard_session_unavailable");
   if (!userId) redirect("/login");
   const db = adminDb();
   const [profileResult, interview, completion, latest, usage] = await Promise.all([
