@@ -38,7 +38,7 @@ export default async function AdminEmailPage({ searchParams }: { searchParams: P
       {params.error === "recipient" && <AdminNotice error message="That worker does not have a usable email address." />}
       {params.error === "invalid" && <AdminNotice error message="Choose a worker and template, then provide a subject and message." />}
       {accountsResult.error || profilesResult.error || verificationsResult.error ? <AdminNotice error message="Some worker records could not be loaded. Refresh before sending." /> : null}
-      <EmailComposer workers={workers} />
+      <EmailComposer workers={workers} resendConfigured={Boolean(process.env.RESEND_API_KEY)} />
     </div>
   );
 }

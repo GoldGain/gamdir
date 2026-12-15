@@ -31,7 +31,7 @@ function templateFor(key: TemplateKey, worker: EmailWorker | undefined) {
   return { subject: "Message from Gamdir", body: `Dear ${name},\n\n` };
 }
 
-export default function EmailComposer({ workers }: { workers: EmailWorker[] }) {
+export default function EmailComposer({ workers, resendConfigured }: { workers: EmailWorker[]; resendConfigured: boolean }) {
   const [query, setQuery] = useState("");
   const [userId, setUserId] = useState("");
   const [template, setTemplate] = useState<TemplateKey>("tier_2");
@@ -84,7 +84,7 @@ export default function EmailComposer({ workers }: { workers: EmailWorker[] }) {
           <label className="block text-xs text-slate-300">Subject<input name="subject" value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} required className={fieldClass} /></label>
           <label className="block text-xs text-slate-300">Body<textarea name="body" value={body} onChange={(event) => setBody(event.target.value)} maxLength={20000} required rows={14} className={`${fieldClass} resize-y leading-6`} /></label>
           <div className="flex flex-wrap gap-2"><button type="button" onClick={copyEmail} className="rounded-lg bg-[#2ee6c8] px-4 py-2.5 text-xs font-semibold text-[#06211d] hover:bg-[#7bf3e3]">Copy Email</button><button type="button" onClick={openMailApp} className="rounded-lg border border-white/15 px-4 py-2.5 text-xs text-slate-200 hover:border-white/30 hover:text-white">Open Mail App</button><button type="submit" className="rounded-lg border border-[#2ee6c8]/30 px-4 py-2.5 text-xs font-medium text-[#a4ece3] hover:bg-[#2ee6c8]/10">Send via Resend</button></div>
-          <p aria-live="polite" className="min-h-5 text-xs text-slate-400">{notice || "If Resend is unavailable, the result will say: Resend not configured. Use Copy Email and send manually."}</p>
+          <p aria-live="polite" className="min-h-5 text-xs text-slate-400">{notice || (resendConfigured ? "Resend is configured. Send via Resend uses the same production delivery path as ban notifications." : "Resend not configured. Use Copy Email and send manually.")}</p>
         </div>
       </form>
     </section>
