@@ -6,6 +6,7 @@ import { isTaskControlId, taskControlInput, taskControlTimestamp } from "../app/
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const migration = source("supabase/migrations/202612150001_admin_task_rejection_and_release.sql");
 const revisionMigration = source("supabase/migrations/202612150003_task_revision_and_quality_gate.sql");
+const historyPrivilegesMigration = source("supabase/migrations/202612150004_lock_submission_history_privileges.sql");
 const actions = source("app/admin/actions.ts");
 const controls = source("components/admin/task-review-controls.tsx");
 const id = "007d6dd1-b551-423a-981a-52cb5f5afb97";
@@ -115,6 +116,8 @@ test("DB controls lock assignment then submission, protect paid work and reject 
   assert.match(revisionMigration, /left\(NEW.reviewer_note, 85\)/);
   assert.match(revisionMigration, /jsonb_array_length\(coalesce\(NEW.payload->'segments'/);
   assert.match(revisionMigration, /submission_box_size_invalid/);
+  assert.match(historyPrivilegesMigration, /REVOKE ALL ON public\.gamdir_task_submission_history FROM PUBLIC, anon, authenticated, service_role/);
+  assert.match(historyPrivilegesMigration, /GRANT SELECT, INSERT ON public\.gamdir_task_submission_history TO service_role/);
 });
 
 // The app has no PostgreSQL test dependency. Set this to an isolated PGlite module
@@ -135,7 +138,10 @@ test("real PostgreSQL migration and rollback regression preserve all invariants"
       await db.exec(oldMigration.slice(start, end));
     }
     await db.exec(revisionMigration);
+    await db.exec(historyPrivilegesMigration);
     await db.exec(source("tests/admin-task-controls.regression.sql"));
+    const historyGrants = await db.query("SELECT privilege_type FROM information_schema.role_table_grants WHERE table_schema = 'public' AND table_name = 'gamdir_task_submission_history' AND grantee = 'service_role' ORDER BY privilege_type");
+    assert.deepEqual(historyGrants.rows, [{ privilege_type: "INSERT" }, { privilege_type: "SELECT" }]);
     const result = await db.query("SELECT (SELECT count(*) FROM public.gamdir_tasks)::int AS tasks, (SELECT count(*) FROM public.gamdir_wallet_ledger)::int AS payments, (SELECT count(*) FROM public.gamdir_task_control_events)::int AS events, (SELECT sum(wallet_balance_usd) FROM public.gamdir_profiles)::int AS wallet");
     assert.deepEqual(result.rows, [{ tasks: 0, payments: 0, events: 0, wallet: 0 }]);
   } finally {
