@@ -37,7 +37,7 @@ function PayoutDestination({ method, details, unavailable }: { method: string | 
   if (unavailable) return <p className="mt-4 rounded-xl border border-amber-200/15 bg-amber-200/[.04] p-4 text-xs leading-5 text-amber-50">The destination is missing or its encrypted details could not be opened. Do not approve or send funds until the destination and encryption key are available.</p>;
   if (!method) return <p className="mt-4 rounded-xl border border-white/10 bg-white/[.02] p-4 text-xs leading-5 text-slate-400">Legacy record without a saved destination snapshot. Verify the destination through the trusted finance process before transfer.</p>;
   if (!details) return <p className="mt-4 rounded-xl border border-amber-200/15 bg-amber-200/[.04] p-4 text-xs leading-5 text-amber-50">Encrypted destination details could not be opened. Do not approve or send funds until the payout encryption key is restored.</p>;
-  const fields: Record<string, string> = method === "Wise" ? { wise_email: "Wise email", full_name: "Account holder" } : method === "Bank" ? { bank_name: "Bank", account_number: "Account number", account_name: "Account holder", branch_swift: "Branch / SWIFT" } : { airtm_email: "Airtm email" };
+  const fields: Record<string, string> = method === "Wise" ? { wise_email: "Wise email", full_name: "Account holder" } : method === "Bank" ? { bank_name: "Bank", account_number: "Account number", account_name: "Account holder", branch_swift: "Branch / SWIFT" } : method === "Binance Pay (USDT)" ? { binance_id_or_email: "Binance ID or email" } : { airtm_email: "Airtm email" };
   return <dl className="mt-4 grid gap-3 rounded-xl border border-white/[.07] bg-white/[.02] p-4 sm:grid-cols-2">{Object.entries(fields).map(([key, label]) => <div key={key} className="min-w-0"><dt className="font-mono text-[10px] uppercase tracking-[.12em] text-slate-500">{label}</dt><dd className="mt-1 break-all text-xs text-slate-200">{details[key] || "Not supplied"}</dd></div>)}</dl>;
 }
 
@@ -130,7 +130,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
                 {payout.status === "approved" && (
                   <form action={updatePayoutStatus} className="mt-4 grid gap-3 sm:grid-cols-2">
                     <input type="hidden" name="payout_id" value={payout.id} />
-                    <label className="text-xs text-slate-400">Reference for transfer already made<input name="provider_reference" minLength={4} maxLength={200} required placeholder="Wise / bank / Airtm reference" className={fieldClass} /></label>
+                    <label className="text-xs text-slate-400">Reference for transfer already made<input name="provider_reference" minLength={4} maxLength={200} required placeholder="Wise / bank / Airtm / Binance reference" className={fieldClass} /></label>
                     <label className="text-xs text-slate-400">Audit note<textarea name="reviewer_note" minLength={12} maxLength={600} required placeholder="Confirm date, amount and reconciliation." className={`${fieldClass} min-h-16`} /></label>
                     <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
                       <button name="next_status" value="paid" disabled={payout.detailsUnavailable} className={primary}>Mark as paid · debit wallet</button>

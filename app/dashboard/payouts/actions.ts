@@ -37,9 +37,12 @@ export async function savePayoutMethod(formData: FormData) {
     if (!EMAIL_PATTERN.test(airtmEmail)) redirect("/dashboard/payouts?error=invalid_method");
     details = { airtm_email: airtmEmail };
   } else if (methodType === "Binance Pay (USDT)") {
-    const binanceIdOrEmail = field(formData, "binance_id_or_email", 254);
-    if (binanceIdOrEmail.length < 3 || (binanceIdOrEmail.includes("@") && !EMAIL_PATTERN.test(binanceIdOrEmail))) redirect("/dashboard/payouts?error=invalid_method");
-    details = { binance_id_or_email: binanceIdOrEmail };
+    // Never strip characters or truncate a destination into a different account.
+    const rawDestination = formData.get("binance_id_or_email");
+    const binanceIdOrEmail = typeof rawDestination === "string" ? rawDestination.trim() : "";
+    if (binanceIdOrEmail.length > 254 || /[\u0000-\u001f\u007f]/.test(binanceIdOrEmail) ||
+      !(/^[0-9]{3,254}$/.test(binanceIdOrEmail) || EMAIL_PATTERN.test(binanceIdOrEmail))) redirect("/dashboard/payouts?error=invalid_method");
+    details = { binance_id_or_email: binanceIdOrEmail.includes("@") ? binanceIdOrEmail.toLowerCase() : binanceIdOrEmail };
   } else {
     redirect("/dashboard/payouts?error=invalid_method");
   }
@@ -72,7 +75,18 @@ export async function requestPayout(formData: FormData) {
   if (!Number.isSafeInteger(cents) || cents <= 0) redirect("/dashboard/payouts?error=amount");
   const amount = `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
 
-  const { error } = await adminDb().rpc("create_gamdir_payout_request", {
+  // Do not rely on a previously rendered form or on legacy tier-only RPC guards.
+  const db = adminDb();
+  let qualification;
+  try {
+    qualification = await db.rpc("gamdir_qualification_is_complete", { p_user_id: userId });
+  } catch {
+    redirect("/dashboard/payouts?error=request");
+  }
+  if (qualification.error || typeof qualification.data !== "boolean") redirect("/dashboard/payouts?error=request");
+  if (qualification.data !== true) redirect("/dashboard/payouts?error=qualification");
+
+  const { error } = await db.rpc("create_gamdir_payout_request", {
     p_user_id: userId,
     p_amount: amount,
   });

@@ -28,7 +28,6 @@ type AdminUser = {
   document_status: string | null;
   qualified: boolean;
   total_count: number;
-  tier_level?: number | null;
 };
 
 function documentTone(status: string | null): "green" | "amber" | "red" | "neutral" {
@@ -55,8 +54,8 @@ export default async function UserManagementPage({ searchParams }: { searchParam
   const networkResult = users.length
     ? await db.from("gamdir_profiles").select("id,last_ip,last_country,last_seen_at,tier_level").in("id", users.map((user) => user.user_id)).limit(100)
     : { data: [] as { id: string; last_ip: string | null; last_country: string | null; last_seen_at: string | null; tier_level: number | null }[], error: null };
-  const networks = new Map((networkResult.data ?? []).map((row) => [row.id, row]));
-  const listedIps = [...new Set((networkResult.data ?? []).map((row) => row.last_ip).filter((ip): ip is string => Boolean(ip)))];
+  const networks = new Map((networkResult.error ? [] : networkResult.data ?? []).map((row) => [row.id, row]));
+  const listedIps = [...new Set([...networks.values()].map((row) => row.last_ip).filter((ip): ip is string => Boolean(ip)))];
   const ipBanResult = listedIps.length
     ? await db.from("ip_bans").select("ip_address,is_active,banned_until").in("ip_address", listedIps).limit(100)
     : { data: [] as { ip_address: string; is_active: boolean; banned_until: string | null }[], error: null };
@@ -75,6 +74,8 @@ export default async function UserManagementPage({ searchParams }: { searchParam
       {params.error && <AdminNotice key={`error-${params.error}`} error message={adminErrorCopy[params.error] ?? "The account operation was not completed."} />}
       {notice && <AdminNotice key={`updated-${params.updated}-${params.mail}`} error={false} message={notice} />}
       {usersResult.error && <ErrorBanner>User records could not be loaded. A blank table is not proof that no accounts exist.</ErrorBanner>}
+      {networkResult.error && <ErrorBanner>Profile and network data could not be loaded. Tier promotion and IP controls are unavailable until you refresh successfully.</ErrorBanner>}
+      {ipBanResult.error && <ErrorBanner>IP-ban status could not be confirmed. IP controls are unavailable until you refresh successfully.</ErrorBanner>}
 
       <section aria-label="Account summary" className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Accounts</p><p className="mt-2 font-mono text-2xl text-white">{usersResult.error ? "—" : total || (query ? "0" : users.length)}</p></Card>
@@ -103,6 +104,11 @@ export default async function UserManagementPage({ searchParams }: { searchParam
               <tbody>
                 {users.map((user) => {
                   const isAdmin = user.role === "admin";
+                  const network = networks.get(user.user_id);
+                  // A loaded profile's null tier is Tier 0, matching the RPC.
+                  // A missing/failed profile is unknown, never an assumed Tier 1.
+                  const storedTier = network ? network.tier_level ?? 0 : null;
+                  const tier = typeof storedTier === "number" && Number.isInteger(storedTier) && storedTier >= 0 && storedTier <= 5 ? storedTier : null;
                   return (
                     <tr key={user.user_id} className="border-t border-white/[.06] align-top">
                       <td className="px-4 py-4">
@@ -116,7 +122,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                       </td>
                       <td className="px-4 py-4">
                         {(() => {
-                          const network = networks.get(user.user_id);
+                          if (!network) return <p className="text-[11px] text-slate-500">Network data unavailable</p>;
                           // Postgres inet values arrive with a /32 or /128 mask.
                           const ip = network?.last_ip?.split("/")[0] ?? null;
                           const country = network?.last_country ?? null;
@@ -125,7 +131,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                               <p className="font-mono text-[11px] text-slate-200">{ip ?? <span className="text-slate-600">No IP recorded</span>}</p>
                               <p className="text-[11px] text-slate-400">{country ? `${countryName(country)} (${country})` : <span className="text-slate-600">No country recorded</span>}</p>
                               {network?.last_seen_at && <p className="font-mono text-[10px] text-slate-600">Seen {formatDateTime(network.last_seen_at)}</p>}
-                              {ip && !isAdmin && <div className="pt-0.5"><BlockIpDialog ip={ip} country={country} banned={bannedIps.has(ip)} /></div>}
+                              {ip && !isAdmin && !ipBanResult.error && <div className="pt-0.5"><BlockIpDialog ip={ip} country={country} banned={bannedIps.has(ip)} /></div>}
                             </div>
                           );
                         })()}
@@ -134,7 +140,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge tone={documentTone(user.document_status)}>docs: {user.document_status ?? "none"}</Badge>
                           <Badge tone={user.qualified ? "green" : "neutral"}>{user.qualified ? "Qualified" : "Not qualified"}</Badge>
-                          <Badge tone="amber">Tier {networks.get(user.user_id)?.tier_level ?? 1}</Badge>
+                          <Badge tone={tier === null ? "neutral" : "amber"}>{tier === null ? "Tier unavailable" : `Tier ${tier}`}</Badge>
                         </div>
                         <p className="mt-2 font-mono text-[10px] text-slate-500">{user.certificate_id ? `Cert ${user.certificate_id}` : "No certificate ID"} · Score {user.assessment_score == null ? "—" : `${user.assessment_score}/10`}</p>
                       </td>
@@ -149,7 +155,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                               <ReminderButton userId={user.user_id} />
                             </div>
                             {(() => {
-                              const tier = Number(networks.get(user.user_id)?.tier_level ?? 1);
+                              if (tier === null) return <p className="text-[10px] text-slate-500">Tier promotion unavailable — refresh to confirm the current tier.</p>;
                               const nextTier = tier < 3 ? tier + 1 : null;
                               return nextTier ? (
                                 <form action={promoteWorkerTier} className="space-y-2 rounded-lg border border-[#2ee6c8]/15 bg-[#2ee6c8]/[.03] p-2">
@@ -159,7 +165,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                                   <input name="tier_note" minLength={12} maxLength={600} required placeholder="Promotion audit note" className="w-full rounded-md border border-white/10 bg-[#081320] px-2 py-1.5 text-xs text-white outline-none focus:border-[#2ee6c8]/60" />
                                   <button className="rounded-md border border-[#2ee6c8]/30 px-2.5 py-1.5 text-[10px] font-medium text-[#a4ece3] hover:bg-[#2ee6c8]/10">Promote worker</button>
                                 </form>
-                              ) : <p className="text-[10px] text-slate-500">Tier 3 maximum</p>;
+                              ) : <p className="text-[10px] text-slate-500">{tier === 3 ? "Tier 3 maximum" : `Tier ${tier} — no further promotion available`}</p>;
                             })()}
                             <form action={setWalletBalance} className="flex max-w-sm flex-wrap items-end gap-2 rounded-lg border border-white/[.07] bg-white/[.02] p-2">
                               <input type="hidden" name="user_id" value={user.user_id} />

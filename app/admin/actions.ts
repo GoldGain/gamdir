@@ -192,9 +192,10 @@ export async function setAccountStatus(formData: FormData) {
 export async function promoteWorkerTier(formData: FormData) {
   const adminId = await adminIdentity();
   const userId = clean(formData, "user_id", 80);
-  const targetTier = Number.parseInt(clean(formData, "target_tier", 2), 10);
+  const targetTierText = String(formData.get("target_tier") ?? "").trim();
+  const targetTier = Number(targetTierText);
   const note = clean(formData, "tier_note");
-  if (!userId || !Number.isInteger(targetTier) || targetTier < 1 || targetTier > 3 || note.length < 12) redirect(`${USERS}?error=tier_promotion#users`);
+  if (!userId || !/^[1-3]$/.test(targetTierText) || note.length < 12) redirect(`${USERS}?error=tier_promotion#users`);
   const { error } = await adminDb().rpc("admin_promote_gamdir_worker", { p_admin_id: adminId, p_user_id: userId, p_target_tier: targetTier, p_note: note });
   if (error) {
     if (error.message.includes("tier_promotion_order")) redirect(`${USERS}?error=tier_order#users`);
@@ -295,7 +296,7 @@ export async function updatePayoutStatus(formData: FormData) {
     if (error || !payout) redirect(`${PAYOUTS}?error=stale#payouts`);
     if (payout.request_origin === "worker_request") {
       try {
-        if (!["Wise", "Bank", "Airtm"].includes(payout.payout_method_type_snapshot ?? "")) throw new Error("Missing payout method");
+        if (!["Wise", "Bank", "Airtm", "Binance Pay (USDT)"].includes(payout.payout_method_type_snapshot ?? "")) throw new Error("Missing payout method");
         decryptPayoutDetails(payout.payout_method_details_snapshot);
       } catch {
         redirect(`${PAYOUTS}?error=payout_details#payouts`);

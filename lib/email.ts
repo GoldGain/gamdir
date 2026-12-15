@@ -85,10 +85,18 @@ export function renderDocumentRejectedEmail(input: { reason: string }): Rendered
 }
 
 export function renderTierPromotionEmail(input: { workerName: string | null; tier: number }): RenderedEmail {
-  const greeting = input.workerName?.trim() ? `Dear ${input.workerName.trim().split(/\s+/)[0]},` : "Dear Samuel,";
+  const greeting = input.workerName?.trim() ? `Dear ${input.workerName.trim().split(/\s+/)[0]},` : "Dear Contributor,";
   const subject = `Congratulations - You have been promoted to Tier ${input.tier}`;
-  const text = `${greeting}\n\nCongratulations! You have been promoted to Tier ${input.tier} on Gamdir. You now have access to higher-paying tasks each day. Keep working hard to reach Tier 3.\n\nNote: Task reviews take up to 72 hours. Withdrawals are processed every Wednesday and take up to 72 hours.\n\nGamdir Operations Team`;
-  const html = shell(subject, paragraph(greeting) + paragraph(`Congratulations! You have been promoted to Tier ${input.tier} on Gamdir. You now have access to higher-paying tasks each day. Keep working hard to reach Tier 3.`) + paragraph("Note: Task reviews take up to 72 hours. Withdrawals are processed every Wednesday and take up to 72 hours.") + paragraph("Gamdir Operations Team"), { href: DASHBOARD_URL, label: "Open my dashboard" });
+  const encouragement = input.tier < 3 ? `Keep working hard to reach Tier ${input.tier + 1}.` : "Keep up the excellent work.";
+  const lines = [
+    greeting,
+    `Congratulations! You have been promoted to Tier ${input.tier} on Gamdir. You now have access to higher-paying tasks each day. ${encouragement}`,
+    "Note: Task reviews take up to 72 hours. Withdrawals are processed every Wednesday and take up to 72 hours.",
+    "Regards,",
+    "Gamdir Operations Team.",
+  ];
+  const text = lines.join("\n");
+  const html = shell(subject, lines.map(paragraph).join(""));
   return { subject, html, text };
 }
 
@@ -120,12 +128,12 @@ The Gamdir Operations Team`;
   return { subject, html, text };
 }
 
-export function renderEmailForKind(kind: GamdirEmailKind, input: { workerName?: string | null; taskTitle?: string; dueDate?: string | null; reason?: string }): RenderedEmail {
+export function renderEmailForKind(kind: GamdirEmailKind, input: { workerName?: string | null; taskTitle?: string; dueDate?: string | null; reason?: string; tier?: number }): RenderedEmail {
   if (kind === "task_assigned") return renderTaskAssignedEmail({ workerName: input.workerName ?? null, taskTitle: input.taskTitle ?? "Assigned task", dueDate: input.dueDate ?? null });
   if (kind === "task_reminder") return renderReminderEmail({ workerName: input.workerName ?? null });
   if (kind === "document_approved") return renderDocumentApprovedEmail({ workerName: input.workerName ?? null });
   if (kind === "document_rejected") return renderDocumentRejectedEmail({ reason: input.reason ?? "Your submitted documents require correction." });
-  if (kind === "tier_promoted") return renderTierPromotionEmail({ workerName: input.workerName ?? null, tier: 2 });
+  if (kind === "tier_promoted") return renderTierPromotionEmail({ workerName: input.workerName ?? null, tier: input.tier ?? 2 });
   return renderAccountBannedEmail();
 }
 
@@ -159,7 +167,7 @@ export async function sendGamdirEmail(input: {
   kind: GamdirEmailKind;
   relatedId?: string | null;
   rendered?: RenderedEmail;
-  data?: { workerName?: string | null; taskTitle?: string; dueDate?: string | null };
+  data?: { workerName?: string | null; taskTitle?: string; dueDate?: string | null; tier?: number };
 }): Promise<GamdirEmailDelivery> {
   const rendered = input.rendered ?? renderEmailForKind(input.kind, input.data ?? {});
   const recipient = input.to.trim();

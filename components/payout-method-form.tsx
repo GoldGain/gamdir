@@ -44,7 +44,8 @@ export function PayoutMethodForm({ savedMethod }: { savedMethod?: string | null 
 
       {method === "Binance Pay (USDT)" && <fieldset>
         <legend className="sr-only">Binance Pay details</legend>
-        <label className={labelClass}>Binance ID or email<input className={inputClass} name="binance_id_or_email" autoComplete="off" minLength={3} maxLength={254} required /></label>
+        <label className={labelClass}>Binance ID or email<input className={inputClass} name="binance_id_or_email" autoComplete="off" minLength={3} maxLength={254} pattern={"(?:[0-9]{3,254}|[^\\s@]+@[^\\s@]+\\.[^\\s@]+)"} title="Enter a numeric Binance ID (at least 3 digits) or a valid email address." aria-describedby="binance-destination-help" required /></label>
+        <p id="binance-destination-help" className="mt-2 text-[11px] leading-5 text-slate-500">Use your numeric Binance ID or Binance account email, not a wallet address.</p>
       </fieldset>}
 
       <p className="text-[11px] leading-5 text-slate-500">Details are encrypted before storage and are never pre-filled here. To update a method, enter all its details again. This will not change the destination on a withdrawal request already in review.</p>
