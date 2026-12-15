@@ -7,7 +7,7 @@ import { countryName } from "@/lib/countries";
 import AdminNotice from "../notice";
 import { Badge, Card, Empty, ErrorBanner, PageHeader, Pager, TableHead, TableShell, fieldClass, formatDateTime } from "@/components/admin/ui";
 import { AccountStatusDialog, BlockIpDialog, ReminderButton } from "@/components/admin/user-actions";
-import { setWalletBalance } from "../actions";
+import { promoteWorkerTier, setWalletBalance } from "../actions";
 import { PAGE_SIZE, pageIndex, searchTerm } from "../data";
 
 export const metadata: Metadata = { title: "User management", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
@@ -28,6 +28,7 @@ type AdminUser = {
   document_status: string | null;
   qualified: boolean;
   total_count: number;
+  tier_level?: number | null;
 };
 
 function documentTone(status: string | null): "green" | "amber" | "red" | "neutral" {
@@ -52,8 +53,8 @@ export default async function UserManagementPage({ searchParams }: { searchParam
   const users = (usersResult.data ?? []) as AdminUser[];
 
   const networkResult = users.length
-    ? await db.from("gamdir_profiles").select("id,last_ip,last_country,last_seen_at").in("id", users.map((user) => user.user_id)).limit(100)
-    : { data: [] as { id: string; last_ip: string | null; last_country: string | null; last_seen_at: string | null }[], error: null };
+    ? await db.from("gamdir_profiles").select("id,last_ip,last_country,last_seen_at,tier_level").in("id", users.map((user) => user.user_id)).limit(100)
+    : { data: [] as { id: string; last_ip: string | null; last_country: string | null; last_seen_at: string | null; tier_level: number | null }[], error: null };
   const networks = new Map((networkResult.data ?? []).map((row) => [row.id, row]));
   const listedIps = [...new Set((networkResult.data ?? []).map((row) => row.last_ip).filter((ip): ip is string => Boolean(ip)))];
   const ipBanResult = listedIps.length
@@ -98,7 +99,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
         ) : (
           <>
             <TableShell caption="All Gamdir accounts" minWidth={1080}>
-              <TableHead columns={["User", "Status", "Network", "Qualification", "Wallet", "Actions"]} />
+              <TableHead columns={["User", "Status", "Network", "Qualification / tier", "Wallet", "Actions"]} />
               <tbody>
                 {users.map((user) => {
                   const isAdmin = user.role === "admin";
@@ -133,6 +134,7 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge tone={documentTone(user.document_status)}>docs: {user.document_status ?? "none"}</Badge>
                           <Badge tone={user.qualified ? "green" : "neutral"}>{user.qualified ? "Qualified" : "Not qualified"}</Badge>
+                          <Badge tone="amber">Tier {networks.get(user.user_id)?.tier_level ?? 1}</Badge>
                         </div>
                         <p className="mt-2 font-mono text-[10px] text-slate-500">{user.certificate_id ? `Cert ${user.certificate_id}` : "No certificate ID"} · Score {user.assessment_score == null ? "—" : `${user.assessment_score}/10`}</p>
                       </td>
@@ -146,6 +148,19 @@ export default async function UserManagementPage({ searchParams }: { searchParam
                               <AccountStatusDialog userId={user.user_id} email={user.email} displayName={user.display_name} status={user.status} banReason={user.ban_reason} />
                               <ReminderButton userId={user.user_id} />
                             </div>
+                            {(() => {
+                              const tier = Number(networks.get(user.user_id)?.tier_level ?? 1);
+                              const nextTier = tier < 3 ? tier + 1 : null;
+                              return nextTier ? (
+                                <form action={promoteWorkerTier} className="space-y-2 rounded-lg border border-[#2ee6c8]/15 bg-[#2ee6c8]/[.03] p-2">
+                                  <input type="hidden" name="user_id" value={user.user_id} />
+                                  <input type="hidden" name="target_tier" value={nextTier} />
+                                  <p className="text-[10px] text-[#a4ece3]">Promote from Tier {tier} to Tier {nextTier}</p>
+                                  <input name="tier_note" minLength={12} maxLength={600} required placeholder="Promotion audit note" className="w-full rounded-md border border-white/10 bg-[#081320] px-2 py-1.5 text-xs text-white outline-none focus:border-[#2ee6c8]/60" />
+                                  <button className="rounded-md border border-[#2ee6c8]/30 px-2.5 py-1.5 text-[10px] font-medium text-[#a4ece3] hover:bg-[#2ee6c8]/10">Promote worker</button>
+                                </form>
+                              ) : <p className="text-[10px] text-slate-500">Tier 3 maximum</p>;
+                            })()}
                             <form action={setWalletBalance} className="flex max-w-sm flex-wrap items-end gap-2 rounded-lg border border-white/[.07] bg-white/[.02] p-2">
                               <input type="hidden" name="user_id" value={user.user_id} />
                               <label className="text-[10px] text-slate-500">Set balance<input name="target_balance" defaultValue={Number(user.wallet_balance_usd).toFixed(2)} inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" maxLength={12} required className="mt-1 w-28 rounded-md border border-white/10 bg-[#081320] px-2 py-1.5 font-mono text-xs text-white outline-none focus:border-[#2ee6c8]/60" /></label>

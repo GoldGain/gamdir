@@ -13,7 +13,7 @@ import { PAGE_SIZE, pageIndex, searchTerm } from "../data";
 
 export const metadata: Metadata = { title: "Task library", robots: { index: false, follow: false, googleBot: { index: false, follow: false } } };
 
-type Search = { error?: string; updated?: string; mail?: string; count?: string; q?: string; category?: string; page?: string };
+type Search = { error?: string; updated?: string; mail?: string; count?: string; q?: string; category?: string; status?: string; tier?: string; page?: string };
 
 type TaskRow = {
   id: string;
@@ -48,14 +48,18 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
   const params = await searchParams;
   const query = searchTerm(params.q);
   const category = searchTerm(params.category);
+  const status = searchTerm(params.status);
+  const tier = Number.parseInt(searchTerm(params.tier), 10);
   const page = pageIndex(params.page);
   const db = adminDb();
 
   const [tasksResult, categoriesResult, workersResult, openResult, archivedResult, assignedResult, pendingResult] = await Promise.all([
-    db.rpc("list_gamdir_admin_task_library_v2", {
+    db.rpc("list_gamdir_admin_task_library_v3", {
       p_admin_id: userId,
       p_query: query || null,
       p_category_id: category || null,
+      p_status: status === "open" || status === "archived" ? status : null,
+      p_tier: tier >= 1 && tier <= 3 ? tier : null,
       p_offset: page * PAGE_SIZE,
       p_limit: PAGE_SIZE,
     }),
@@ -117,13 +121,15 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
           </label>
           <label className="min-w-0 text-xs text-slate-300">
             Category
-            <select name="category" defaultValue={category} className={fieldClass}>
+          <select name="category" defaultValue={category} className={fieldClass}>
               <option value="">All categories</option>
               {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
+          <label className="min-w-0 text-xs text-slate-300">Status<select name="status" defaultValue={status} className={fieldClass}><option value="">All statuses</option><option value="open">Open</option><option value="archived">Archived</option></select></label>
+          <label className="min-w-0 text-xs text-slate-300">Tier<select name="tier" defaultValue={tier >= 1 && tier <= 3 ? String(tier) : ""} className={fieldClass}><option value="">All tiers</option><option value="1">Tier 1</option><option value="2">Tier 2</option><option value="3">Tier 3</option></select></label>
           <button className="rounded-lg border border-white/12 px-4 py-2.5 text-xs text-slate-300 transition hover:text-white">Filter</button>
-          {(query || category) && <Link href="/admin/tasks" className="pb-2.5 text-[11px] text-slate-500 hover:text-white">Clear</Link>}
+          {(query || category || status || tier) && <Link href="/admin/tasks" className="pb-2.5 text-[11px] text-slate-500 hover:text-white">Clear</Link>}
         </form>
 
         {tasksResult.error ? (
@@ -196,7 +202,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
                 })}
               </tbody>
             </TableShell>
-            <Pager basePath="/admin/tasks" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ q: query, category }} />
+            <Pager basePath="/admin/tasks" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ q: query, category, status, tier: tier >= 1 && tier <= 3 ? String(tier) : "" }} />
           </>
         )}
         <p className="mt-3 text-[11px] leading-5 text-slate-600">The Budget column is credited to the worker&apos;s wallet after administrator QA approval. Edit the rate before review when the research scope changes. Hidden open standard tickets stay assignable privately; voice-conversation tickets remain public and are never privately assigned.</p>

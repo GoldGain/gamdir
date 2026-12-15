@@ -47,7 +47,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const db = adminDb();
   const failed = (message: string) => ({ message, details: "", hint: "", code: "TIMEOUT", name: "PostgrestError", toJSON: () => ({ message }) });
   const [profileResult, categoriesResult, tasksResult, documentResult, openWorkResult, reviewWorkResult, rejectedWorkResult] = await Promise.all([
-    withTimeout<any>(db.from("gamdir_profiles").select("email,tier_level,role,wallet_balance_usd").eq("id", userId).maybeSingle(), { data: null, error: failed("Profile lookup timed out") }),
+    withTimeout<any>(db.from("gamdir_profiles").select("email,tier_level,tier_promotion_notice,role,wallet_balance_usd").eq("id", userId).maybeSingle(), { data: null, error: failed("Profile lookup timed out") }),
     withTimeout<any>(db.from("gamdir_categories").select("id,name").order("name").limit(500), { data: [], error: failed("Category lookup timed out") }),
     withTimeout<any>(db.rpc("list_gamdir_public_tasks", { p_query: query || null, p_category: category || null, p_offset: page * CATALOG_PAGE_SIZE, p_limit: CATALOG_PAGE_SIZE }), { data: [], error: failed("Catalog lookup timed out") }),
     withTimeout<any>(db.from("gamdir_verifications").select("status").eq("user_id", userId).order("submitted_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(), { data: null, error: failed("Document lookup timed out") }),
@@ -102,6 +102,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <Link href="#marketplace" className="inline-flex items-center gap-4 rounded-lg bg-[#5be0cd] px-5 py-3 text-sm font-semibold text-[#09211e] transition hover:bg-[#91f1e2]">Explore training briefs <span aria-hidden="true">↗</span></Link>
       </div>
       {(verifiedParam || interviewParam === "approved") && qualification.qualified && <p role="status" className="mt-6 rounded-xl border border-[#5be0cd]/20 bg-[#5be0cd]/[.06] p-4 text-sm text-[#a4ece3]">Your voice interview and documents are approved. You can now open eligible briefs.</p>}
+      {profile.tier_promotion_notice && <p role="status" className="mt-6 rounded-xl border border-[#5be0cd]/30 bg-[#5be0cd]/[.08] p-4 text-sm font-semibold text-[#c5f7f0]">{profile.tier_promotion_notice}</p>}
+      <p className="mt-4 rounded-xl border border-white/[.08] bg-[#101c2a] px-4 py-3 text-xs leading-5 text-slate-400">Task reviews take up to 72 hours. Withdrawals are available on Wednesdays only, limited to one request per Wednesday, and processed within up to 72 hours.</p>
 
 
       {rejectedReason && <div className="mt-6"><RejectionBanner reason={rejectedReason} /></div>}

@@ -3,7 +3,7 @@ import "server-only";
 import { adminDb } from "@/lib/db";
 import { SITE_URL } from "@/lib/site";
 
-export type GamdirEmailKind = "task_assigned" | "task_reminder" | "account_banned" | "document_approved" | "document_rejected";
+export type GamdirEmailKind = "task_assigned" | "task_reminder" | "account_banned" | "document_approved" | "document_rejected" | "tier_promoted";
 export type GamdirEmailDelivery = "sent" | "failed" | "skipped";
 
 const FROM = "Gamdir <noreply@gamdir.com>";
@@ -84,6 +84,14 @@ export function renderDocumentRejectedEmail(input: { reason: string }): Rendered
   return { subject, html, text };
 }
 
+export function renderTierPromotionEmail(input: { workerName: string | null; tier: number }): RenderedEmail {
+  const greeting = input.workerName?.trim() ? `Dear ${input.workerName.trim().split(/\s+/)[0]},` : "Dear Samuel,";
+  const subject = `Congratulations - You have been promoted to Tier ${input.tier}`;
+  const text = `${greeting}\n\nCongratulations! You have been promoted to Tier ${input.tier} on Gamdir. You now have access to higher-paying tasks each day. Keep working hard to reach Tier 3.\n\nNote: Task reviews take up to 72 hours. Withdrawals are processed every Wednesday and take up to 72 hours.\n\nGamdir Operations Team`;
+  const html = shell(subject, paragraph(greeting) + paragraph(`Congratulations! You have been promoted to Tier ${input.tier} on Gamdir. You now have access to higher-paying tasks each day. Keep working hard to reach Tier 3.`) + paragraph("Note: Task reviews take up to 72 hours. Withdrawals are processed every Wednesday and take up to 72 hours.") + paragraph("Gamdir Operations Team"), { href: DASHBOARD_URL, label: "Open my dashboard" });
+  return { subject, html, text };
+}
+
 export function renderFraudCertificateBanEmail(input: { holderName: string; certificateId: string }): RenderedEmail {
   const subject = "URGENT: Account Suspended - Fraudulent Certificate Detected";
   const text = `Dear ${input.holderName},
@@ -117,6 +125,7 @@ export function renderEmailForKind(kind: GamdirEmailKind, input: { workerName?: 
   if (kind === "task_reminder") return renderReminderEmail({ workerName: input.workerName ?? null });
   if (kind === "document_approved") return renderDocumentApprovedEmail({ workerName: input.workerName ?? null });
   if (kind === "document_rejected") return renderDocumentRejectedEmail({ reason: input.reason ?? "Your submitted documents require correction." });
+  if (kind === "tier_promoted") return renderTierPromotionEmail({ workerName: input.workerName ?? null, tier: 2 });
   return renderAccountBannedEmail();
 }
 

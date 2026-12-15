@@ -36,6 +36,10 @@ export async function savePayoutMethod(formData: FormData) {
     const airtmEmail = field(formData, "airtm_email", 254).toLowerCase();
     if (!EMAIL_PATTERN.test(airtmEmail)) redirect("/dashboard/payouts?error=invalid_method");
     details = { airtm_email: airtmEmail };
+  } else if (methodType === "Binance Pay (USDT)") {
+    const binanceIdOrEmail = field(formData, "binance_id_or_email", 254);
+    if (binanceIdOrEmail.length < 3 || (binanceIdOrEmail.includes("@") && !EMAIL_PATTERN.test(binanceIdOrEmail))) redirect("/dashboard/payouts?error=invalid_method");
+    details = { binance_id_or_email: binanceIdOrEmail };
   } else {
     redirect("/dashboard/payouts?error=invalid_method");
   }
@@ -78,6 +82,7 @@ export async function requestPayout(formData: FormData) {
     if (message.includes("payout_method_required")) redirect("/dashboard/payouts?error=method_required");
     if (message.includes("payout_insufficient_available_balance")) redirect("/dashboard/payouts?error=balance");
     if (message.includes("payout_wednesday_only")) redirect("/dashboard/payouts?error=wednesday");
+    if (message.includes("payout_one_per_wednesday")) redirect("/dashboard/payouts?error=one_per_wednesday");
     if (message.includes("payout_account_inactive")) redirect("/login?error=credentials");
     redirect("/dashboard/payouts?error=request");
   }

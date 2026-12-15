@@ -6,7 +6,7 @@ import { currentUserId } from "@/lib/session";
 import { decryptPayoutDetails } from "@/lib/payout-crypto";
 import { dueDateToIso } from "@/lib/task-assignment";
 import { isTaskControlId, taskControlInput } from "@/app/admin/tasks/task-control-policy";
-import { renderAccountBannedEmail, renderDocumentApprovedEmail, renderDocumentRejectedEmail, renderFraudCertificateBanEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
+import { renderAccountBannedEmail, renderDocumentApprovedEmail, renderDocumentRejectedEmail, renderFraudCertificateBanEmail, renderTierPromotionEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
 
 const DOCS = "/admin/verification";
 const USERS = "/admin/users";
@@ -187,6 +187,24 @@ export async function setAccountStatus(formData: FormData) {
     }
   }
   redirect(`${USERS}?updated=${nextStatus === "banned" ? "banned" : "unbanned"}${mail}#users`);
+}
+
+export async function promoteWorkerTier(formData: FormData) {
+  const adminId = await adminIdentity();
+  const userId = clean(formData, "user_id", 80);
+  const targetTier = Number.parseInt(clean(formData, "target_tier", 2), 10);
+  const note = clean(formData, "tier_note");
+  if (!userId || !Number.isInteger(targetTier) || targetTier < 1 || targetTier > 3 || note.length < 12) redirect(`${USERS}?error=tier_promotion#users`);
+  const { error } = await adminDb().rpc("admin_promote_gamdir_worker", { p_admin_id: adminId, p_user_id: userId, p_target_tier: targetTier, p_note: note });
+  if (error) {
+    if (error.message.includes("tier_promotion_order")) redirect(`${USERS}?error=tier_order#users`);
+    if (error.message.includes("worker_not_found")) redirect(`${USERS}?error=worker_not_found#users`);
+    if (error.message.includes("admin_required")) redirect("/dashboard");
+    redirect(`${USERS}?error=tier_promotion#users`);
+  }
+  const contact = await accountContact(userId);
+  const delivery = contact.email ? await sendGamdirEmail({ to: contact.email, userId, kind: "tier_promoted", rendered: renderTierPromotionEmail({ workerName: contact.displayName, tier: targetTier }) }) : "skipped";
+  redirect(`${USERS}?updated=tier${mailParam(delivery as GamdirEmailDelivery)}#users`);
 }
 
 export async function banAndNotifyInvalidCertificate(formData: FormData) {

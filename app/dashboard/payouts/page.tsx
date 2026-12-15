@@ -48,6 +48,7 @@ export default async function PayoutSettingsPage({ searchParams }: { searchParam
     method_required: "Save a payout method before requesting a withdrawal.",
     balance: "The requested amount exceeds your available wallet balance after pending requests.",
     wednesday: "Withdrawals can only be requested on Wednesdays. Your balance remains available until the next withdrawal window.",
+    one_per_wednesday: "Only one withdrawal request is allowed per Wednesday. Your balance remains available until the next withdrawal window.",
     pending: "A withdrawal is already awaiting review. Wait for a decision before submitting another request.",
     request: "The withdrawal request could not be created. Refresh and check your balance and request status.",
   };
@@ -58,7 +59,7 @@ export default async function PayoutSettingsPage({ searchParams }: { searchParam
       <div className="mx-auto max-w-6xl px-5 py-9 sm:px-8 sm:py-12">
         <p className="font-mono text-[10px] uppercase tracking-[.2em] text-[#7eb6ff]">Account / Withdrawal settings</p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Payout preferences</h1>
-        <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">Save a destination for a future manual withdrawal. Withdrawal requests open on Wednesdays and are reviewed manually. Gamdir does not automatically transfer money; a payout is shown as paid only after an administrator records the completed transfer.</p>
+        <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-400">Save a destination for a future manual withdrawal. Requests are accepted only on Wednesdays, one request per Wednesday per worker, and are processed within up to 72 hours. Task reviews also take up to 72 hours. Gamdir does not automatically transfer money; a payout is shown as paid only after an administrator records the completed transfer.</p>
 
         {params.error && <p role="alert" className="mt-6 rounded-xl border border-rose-300/20 bg-rose-300/10 p-4 text-sm text-rose-100">{messages[params.error] ?? "The request could not be completed. Refresh and try again."}</p>}
         {params.saved === "method" && <p role="status" className="mt-6 rounded-xl border border-[#26d6c2]/20 bg-[#26d6c2]/[.06] p-4 text-sm text-[#a4ece3]">Payout method saved. Sensitive details are encrypted at rest.</p>}
