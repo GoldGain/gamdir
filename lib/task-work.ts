@@ -24,7 +24,7 @@ export const TICKET_STATUS_META: Record<TicketStatus, { label: string; tone: str
   in_progress: { label: "In Progress", tone: "border-[#7db4ff]/30 bg-[#7db4ff]/[.08] text-[#b8d6ff]", dot: "bg-[#7db4ff]" },
   submitted: { label: "Submitted", tone: "border-amber-300/30 bg-amber-300/[.08] text-amber-100", dot: "bg-amber-300" },
   approved: { label: "Approved", tone: "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.08] text-[#8bf1e2]", dot: "bg-[#2ee6c8]" },
-  revision: { label: "Needs revision", tone: "border-rose-300/30 bg-rose-300/[.08] text-rose-100", dot: "bg-rose-400" },
+  revision: { label: "Correction requested", tone: "border-rose-300/30 bg-rose-300/[.08] text-rose-100", dot: "bg-rose-400" },
   rejected: { label: "Task Rejected", tone: "border-red-400/40 bg-red-500/[.12] text-red-100", dot: "bg-red-500" },
   cancelled: { label: "Cancelled", tone: "border-white/10 bg-white/[.03] text-slate-500", dot: "bg-slate-600" },
 };
@@ -33,8 +33,9 @@ export function ticketStatus(assignmentStatus: string, submissionStatus?: string
   if (submissionStatus === "rejected") return "rejected";
   if (submissionStatus === "approved" || assignmentStatus === "completed") return "approved";
   if (submissionStatus === "submitted" || assignmentStatus === "submitted") return "submitted";
-  if (assignmentStatus === "in_progress") return "in_progress";
   if (assignmentStatus === "cancelled") return "cancelled";
+  if (submissionStatus === "revision_requested") return "revision";
+  if (assignmentStatus === "in_progress") return "in_progress";
   return "pending";
 }
 
@@ -145,8 +146,8 @@ export function validateSubmission(input: {
   if (input.workType === "image" && input.annotationTool === "lidar" && (input.lidarBoxes?.length ?? 0) === 0) return "Place at least one 3D box before submitting.";
   if (input.workType === "image" && (!input.annotationTool || input.annotationTool === "box") && input.boxes.length === 0) return "Draw at least one labelled bounding box before submitting.";
   if ((input.workType === "text" || input.workType === "response") && input.spans.length === 0) return "Highlight at least one labelled entity before submitting.";
-  if ((input.workType === "audio" || input.workType === "video") && input.segments.length === 0 && input.evidence.length === 0) {
-    return "Add at least one labelled segment, or upload the requested media, before submitting.";
+  if ((input.workType === "audio" || input.workType === "video") && input.segments.length === 0) {
+    return "Create at least one labelled segment. Uploading a file alone does not count as an annotation.";
   }
   if (input.requiresUpload && input.evidence.length === 0) return "This task requires an uploaded file. Attach it before submitting.";
   if (input.boxes.some((box) => box.width < 2 || box.height < 2)) return "One of the boxes is too small. Resize it to cover the full object.";

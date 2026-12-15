@@ -8,6 +8,7 @@ CREATE TABLE public.gamdir_tasks (
   status text NOT NULL DEFAULT 'open', is_sample boolean NOT NULL DEFAULT false,
   pay_rate_usd numeric NOT NULL DEFAULT 1, tier_requirement integer DEFAULT 1,
   task_kind text DEFAULT 'standard', work_type text DEFAULT 'text', source_text text,
+  label_set jsonb NOT NULL DEFAULT '["TEXT"]'::jsonb, annotation_tool text DEFAULT 'text',
   requires_upload boolean DEFAULT false
 );
 CREATE TABLE public.gamdir_task_assignments (

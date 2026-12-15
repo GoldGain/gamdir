@@ -30,6 +30,7 @@ test("ticket status reflects assignment and submission lifecycle", () => {
   assert.equal(ticketStatus("completed", "approved"), "approved");
   assert.equal(ticketStatus("cancelled", "rejected"), "rejected");
   assert.equal(ticketStatus("in_progress", "rejected"), "rejected");
+  assert.equal(ticketStatus("in_progress", "revision_requested"), "revision");
   assert.equal(TICKET_STATUS_META.rejected.label, "Task Rejected");
   assert.equal(REJECTED_TASK_MESSAGE, "Task Rejected - You cannot retry this task.");
   assert.equal(ticketStatus("cancelled"), "cancelled");
@@ -65,7 +66,9 @@ test("submission validation enforces the tool-specific minimum", () => {
   assert.equal(validateSubmission({ ...base, workType: "text", spans: [span] }), null);
   assert.equal(validateSubmission({ ...base, workType: "video", segments: [segment] }), null);
   assert.match(validateSubmission({ ...base, workType: "audio", segments: [segment], requiresUpload: true })!, /uploaded file/i);
-  assert.equal(validateSubmission({ ...base, workType: "audio", evidence: [file], requiresUpload: true }), null);
+  assert.equal(validateSubmission({ ...base, workType: "audio", segments: [segment], evidence: [file], requiresUpload: true }), null);
+  assert.match(validateSubmission({ ...base, workType: "audio", evidence: [file] })!, /uploading a file alone/i);
+  assert.match(validateSubmission({ ...base, workType: "video", evidence: [file] })!, /uploading a file alone/i);
   assert.equal(validateSubmission({ ...base, workType: "image", boxes: [box()], requiresUpload: true, evidence: [file] }), null);
   assert.match(validateSubmission({ ...base, workType: "image", boxes: [box({ width: 1 })] })!, /too small/i);
 });

@@ -429,25 +429,52 @@ export async function reviewTaskSubmission(formData: FormData) {
   const reviewerId = await adminIdentity();
   const submissionId = clean(formData, "submission_id", 80);
   const decision = clean(formData, "decision", 20);
-  const note = multiline(formData, "reviewer_note", 1200);
+  const note = multiline(formData, "reviewer_note", 1100);
   const safeId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(submissionId);
   // Permanent rejection has its own action, confirmation and stale-page token.
   if (!safeId || decision !== "approved") redirect(`${REVIEW}?error=review_invalid`);
+  const qualityChecks = ["qa_completeness", "qa_grounding", "qa_labels", "qa_precision", "qa_task_criteria"];
+  if (qualityChecks.some((key) => formData.get(key) !== "1")) redirect(`${REVIEW}/${submissionId}?error=review_quality`);
+  if (note.length < 20) redirect(`${REVIEW}/${submissionId}?error=task_review_note`);
+  const auditNote = `[QA passed: completeness, source grounding, label fidelity, precision, task criteria] ${note}`;
+  if (auditNote.length > 1200) redirect(`${REVIEW}/${submissionId}?error=task_review_note`);
 
   const { data, error } = await adminDb().rpc("admin_review_gamdir_task_submission", {
     p_admin_id: reviewerId,
     p_submission_id: submissionId,
     p_decision: decision,
-    p_note: note || null,
+    p_note: auditNote,
   });
   if (error) {
     if (error.message.includes("submission_not_pending")) redirect(`${REVIEW}/${submissionId}?error=review_stale`);
-    if (error.message.includes("review_note_required")) redirect(`${REVIEW}/${submissionId}?error=review_note`);
+    if (error.message.includes("review_note_required") || error.message.includes("review_quality_checklist_required")) redirect(`${REVIEW}/${submissionId}?error=review_quality`);
     if (error.message.includes("admin_required")) redirect("/dashboard");
     redirect(`${REVIEW}/${submissionId}?error=review_failed`);
   }
   const amount = Number(data ?? 0);
   redirect(`${REVIEW}/${submissionId}?updated=${decision}&amount=${amount.toFixed(2)}`);
+}
+
+export async function requestTaskCorrection(formData: FormData) {
+  const adminId = await adminIdentity();
+  const input = taskControlInput(formData, "submission_id", "submitted_at");
+  if (!input.valid) redirect(`${REVIEW}?error=task_control_confirmation`);
+  const returnTo = `${REVIEW}/${input.id}`;
+  if (!input.validNote || input.note.length < 20) redirect(`${returnTo}?error=task_review_note`);
+  const { error } = await adminDb().rpc("admin_request_gamdir_task_correction", {
+    p_admin_id: adminId,
+    p_submission_id: input.id,
+    p_expected_submitted_at: input.timestamp,
+    p_note: input.note,
+  });
+  if (error) {
+    if (error.message.includes("admin_required")) redirect("/dashboard");
+    if (error.message.includes("task_control_stale") || error.message.includes("submission_not_pending") || error.message.includes("submission_not_found")) redirect(`${returnTo}?error=review_stale`);
+    if (error.message.includes("revision_note_required")) redirect(`${returnTo}?error=task_review_note`);
+    if (error.message.includes("assignment_paid_work_protected")) redirect(`${returnTo}?error=task_release_paid`);
+    redirect(`${returnTo}?error=task_control_unavailable`);
+  }
+  redirect(`${returnTo}?updated=revision_requested`);
 }
 
 export async function rejectTaskSubmissionPermanently(formData: FormData) {

@@ -102,6 +102,7 @@ function cleanLidarBoxes(value: unknown): LidarBoxAnnotation[] {
 export async function submitTaskWork(input: {
   assignmentId: string;
   workType: string;
+  annotationTool: string | null;
   sourceLength: number;
   boxes: unknown;
   polygons: unknown;
@@ -125,16 +126,9 @@ export async function submitTaskWork(input: {
   const spans = cleanSpans(input.spans, Math.max(0, Number(input.sourceLength) || 0));
   const segments = cleanSegments(input.segments);
   const evidence = cleanEvidence(input.evidence);
-  const databaseBoxes = boxes.length > 0 ? boxes : polygons.length > 0
-    ? [{ id: "polygon-envelope", x: Math.min(...polygons.flatMap((polygon) => polygon.points.map((point) => point.x))), y: Math.min(...polygons.flatMap((polygon) => polygon.points.map((point) => point.y))), width: 4, height: 4, label: polygons[0].label }]
-    : keypoints.length > 0
-      ? [{ id: "keypoint-envelope", x: keypoints[0].x, y: keypoints[0].y, width: 4, height: 4, label: keypoints[0].label }]
-      : lidarBoxes.length > 0
-        ? [{ id: "lidar-envelope", x: 0, y: 0, width: 4, height: 4, label: lidarBoxes[0].label }]
-        : [];
   const payload: SubmissionPayload = {
     version: 1,
-    boxes: databaseBoxes,
+    boxes,
     polygons,
     keypoints,
     lidarBoxes,
@@ -145,10 +139,16 @@ export async function submitTaskWork(input: {
     rubric: cleanText(input.rubric, 2000),
   };
   const workType = input.workType;
-  if (workType === "image" && databaseBoxes.length === 0) return { ok: false, error: "Complete the annotation tool before submitting." };
+  if (workType === "image") {
+    const annotationCount = input.annotationTool === "polygon" ? polygons.length
+      : input.annotationTool === "keypoint" ? keypoints.length
+        : input.annotationTool === "lidar" ? lidarBoxes.length
+          : boxes.length;
+    if (annotationCount === 0) return { ok: false, error: "Complete the annotation tool before submitting." };
+  }
   if ((workType === "text" || workType === "response") && spans.length === 0) return { ok: false, error: "Highlight at least one labelled entity before submitting." };
-  if ((workType === "audio" || workType === "video") && segments.length === 0 && evidence.length === 0) {
-    return { ok: false, error: "Add at least one labelled segment or upload the requested media." };
+  if ((workType === "audio" || workType === "video") && segments.length === 0) {
+    return { ok: false, error: "Add at least one labelled segment. An uploaded file alone is not an annotation." };
   }
 
   const { error } = await adminDb().rpc("worker_submit_gamdir_assignment", {
@@ -162,8 +162,12 @@ export async function submitTaskWork(input: {
     const message = error.message ?? "";
     if (message.includes("assignment_not_submittable")) return { ok: false, error: "This ticket is no longer open for submission. Refresh to see its current status." };
     if (message.includes("submission_upload_required")) return { ok: false, error: "This task requires an uploaded file." };
-    if (message.includes("submission_boxes_required") || message.includes("submission_spans_required") || message.includes("submission_segments_required")) {
+    if (message.includes("submission_boxes_required") || message.includes("submission_spans_required") || message.includes("submission_segments_required") || message.includes("submission_tool_annotations_required")) {
       return { ok: false, error: "Complete the annotation tool before submitting." };
+    }
+    if (message.includes("submission_label_not_configured")) return { ok: false, error: "Use only labels configured for this task, then submit again." };
+    if (["submission_annotation_invalid", "submission_annotation_coordinates_invalid", "submission_box_size_invalid", "submission_lidar_box_invalid", "submission_polygon_invalid", "submission_span_invalid", "submission_segment_invalid"].some((reason) => message.includes(reason))) {
+      return { ok: false, error: "One or more annotations need a valid size, shape or time range. Review them and try again." };
     }
     if (message.includes("assignment_not_found")) return { ok: false, error: "That work ticket does not belong to your account." };
     return { ok: false, error: "Your work could not be submitted. Try again; nothing was lost." };

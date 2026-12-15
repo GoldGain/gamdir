@@ -62,6 +62,7 @@ export type WorkspaceTask = {
   evidence: (EvidenceFile & { url: string | null })[];
   workerNotes: string | null;
   reviewerNote: string | null;
+  revisionHistory?: { eventType: string; reviewerNote: string | null; createdAt: string }[];
   submittedAt: string | null;
   reviewedAt: string | null;
   payoutAmountUsd: number | null;
@@ -70,6 +71,10 @@ export type WorkspaceTask = {
   difficulty: number | null;
   assetMetadata: Record<string, unknown> | null;
 };
+
+function formatHistoryDate(value: string) {
+  return `${new Date(value).toISOString().replace("T", " ").slice(0, 16)} UTC`;
+}
 
 const STEPS = ["Brief", "Annotate", "Submit", "QA review", "Paid"];
 
@@ -131,6 +136,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
     const result = await submitTaskWork({
       assignmentId: task.assignmentId,
       workType: task.workType,
+      annotationTool,
       sourceLength: (task.sourceText ?? "").length,
       boxes, polygons, keypoints, lidarBoxes, spans, segments,
       transcript, notes, rubric, evidence,
@@ -213,7 +219,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             <div className="rounded-xl border border-rose-300/25 bg-rose-300/[.07] p-4">
               <p className="text-sm font-semibold text-rose-100">Revision requested</p>
               {task.reviewerNote && <p className="mt-2 text-xs leading-5 text-rose-50/90">{task.reviewerNote}</p>}
-              <p className="mt-2 text-[11px] leading-5 text-rose-100/70">Address the feedback, then resubmit. Your previous work is pre-loaded.</p>
+              <p className="mt-2 text-[11px] leading-5 text-rose-100/70">Address each point, then resubmit this same task. Your previous work is pre-loaded; no payment is released until a later QA approval.</p>
             </div>
           )}
           {meta.status === "cancelled" && <div className="rounded-xl border border-white/10 bg-white/[.03] p-4 text-xs text-slate-400">This ticket was cancelled by the research team.</div>}
@@ -254,11 +260,24 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             <div className="mt-5 border-t border-white/[.06] pt-4">
               <p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">Quality bar</p>
               <ul className="mt-2 space-y-1.5 text-[11px] leading-5 text-slate-400">
-                <li className="flex gap-2"><span aria-hidden="true" className="text-[#2ee6c8]">✓</span> Label only what is visible in the source.</li>
-                <li className="flex gap-2"><span aria-hidden="true" className="text-[#2ee6c8]">✓</span> Use the configured label set exactly.</li>
-                <li className="flex gap-2"><span aria-hidden="true" className="text-[#2ee6c8]">✓</span> Explain ambiguous cases in the submission notes.</li>
+                <li className="flex gap-2"><span aria-hidden="true" className="text-[#2ee6c8]">✓</span> Cover every relevant target or event; do not skip difficult cases or add duplicates.</li>
+                <li className="flex gap-2"><span aria-hidden="true" className="text-[#2ee6c8]">✓</span> Use only configured labels and ground every annotation in the source.</li>
+                <li className="flex gap-2"><span aria-hidden="true" className="text-[#2ee6c8]">✓</span> Make boundaries, spans and timestamps precise; flag ambiguity instead of guessing.</li>
+                <li className="flex gap-2"><span aria-hidden="true" className="text-[#2ee6c8]">✓</span> Follow task-specific instructions and attach required evidence.</li>
               </ul>
             </div>
+
+            {Boolean(task.revisionHistory?.length) && <div className="mt-5 border-t border-white/[.06] pt-4">
+              <p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">Correction history</p>
+              <ol className="mt-2 space-y-2">
+                {task.revisionHistory!.map((entry, index) => (
+                  <li key={`${entry.eventType}-${entry.createdAt}-${index}`} className="rounded-lg border border-white/[.06] bg-[#081320] p-3">
+                    <p className="text-[10px] font-semibold text-amber-100">{entry.eventType === "revision_requested" ? "Correction requested" : "Resubmitted"} · {formatHistoryDate(entry.createdAt)}</p>
+                    {entry.eventType === "revision_requested" && entry.reviewerNote && <p className="mt-1 whitespace-pre-wrap text-[11px] leading-5 text-slate-300">{entry.reviewerNote}</p>}
+                  </li>
+                ))}
+              </ol>
+            </div>}
 
             {task.evidence.length > 0 && (
               <div className="mt-5 border-t border-white/[.06] pt-4">
@@ -335,7 +354,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
           {!readOnly && (
             <div className="hidden items-center justify-between gap-4 rounded-xl border border-white/[.08] bg-[#0b1724] p-4 lg:flex">
               <div>
-                <p className="text-xs text-slate-400">{meta.status === "revision" ? "Resubmitting replaces your previous submission." : "Submitting sends this ticket to the QA queue."}</p>
+                <p className="text-xs text-slate-400">{meta.status === "revision" ? "Resubmit the corrections; the earlier version and feedback stay in the audit history." : "Submitting sends this ticket to the QA queue."}</p>
                 <p className="mt-1 text-[11px] text-slate-600">The displayed budget is released only after administrator QA approval.</p>
               </div>
               <button type="button" onClick={submit} disabled={submitting} aria-busy={submitting} className="inline-flex items-center gap-2 rounded-lg bg-[#2ee6c8] px-5 py-3 text-sm font-semibold text-[#06211d] transition hover:bg-[#7bf3e3] disabled:cursor-not-allowed disabled:opacity-50">

@@ -9,7 +9,7 @@ import { instructionSteps, isWorkType, normalizeLabelSet, ticketCode, WORK_TYPE_
 import { reviewTaskSubmission } from "@/app/admin/actions";
 import { Badge, Card, fieldClass, formatDateTime, primaryButton, type Tone } from "@/components/admin/ui";
 import { SubmitButton } from "@/components/admin/dialog";
-import { RejectTaskPermanentlyDialog, ReleaseTaskDialog } from "@/components/admin/task-review-controls";
+import { RejectTaskPermanentlyDialog, ReleaseTaskDialog, RequestTaskCorrectionDialog } from "@/components/admin/task-review-controls";
 import AdminNotice from "../../notice";
 import WorkPreview, { type PreviewEvidence } from "@/components/admin/work-preview";
 import { FormattedText } from "@/components/formatted-text";
@@ -57,8 +57,8 @@ type Bundle = {
   wallet: { balance_usd: number | string };
 };
 
-const STATUS_TONE: Record<string, Tone> = { submitted: "amber", approved: "green", rejected: "red", released: "neutral" };
-const STATUS_LABEL: Record<string, string> = { submitted: "Awaiting review", approved: "Approved", rejected: "Rejected permanently", released: "Released (technical recovery)" };
+const STATUS_TONE: Record<string, Tone> = { submitted: "amber", revision_requested: "amber", approved: "green", rejected: "red", released: "neutral" };
+const STATUS_LABEL: Record<string, string> = { submitted: "Awaiting review", revision_requested: "Correction requested", approved: "Approved", rejected: "Rejected permanently", released: "Released (technical recovery)" };
 
 export default async function SubmissionReviewPage({ params, searchParams }: { params: Promise<{ submissionId: string }>; searchParams: Promise<{ error?: string; updated?: string; amount?: string }> }) {
   const { submissionId } = await params;
@@ -76,6 +76,9 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
   if (error || !data) notFound();
   const bundle = data as Bundle;
   const { submission, task, worker, assignment, wallet } = bundle;
+  const { data: revisionHistory } = await db.from("gamdir_task_submission_history")
+    .select("id,event_type,actor_id,reviewer_note,created_at")
+    .eq("submission_id", submission.id).order("created_at", { ascending: true }).limit(20);
 
   const rawEvidence = Array.isArray(submission.evidence) ? submission.evidence : [];
   const evidence: PreviewEvidence[] = (await Promise.all(rawEvidence.slice(0, 20).map(async (item) => {
@@ -105,6 +108,7 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
       {query.error && <AdminNotice key={`error-${query.error}`} error message={adminErrorCopy[query.error] ?? "The review operation was not completed."} />}
       {query.updated === "approved" && <AdminNotice key="approved" error={false} message={`Work approved. ${formatUsd(Number(query.amount ?? rate))} was credited to ${worker.name || worker.email}'s wallet.`} />}
       {query.updated === "rejected" && <AdminNotice key="rejected" error={false} message="Task rejected permanently. The worker cannot reopen or resubmit this ticket." />}
+      {query.updated === "revision_requested" && <AdminNotice key="revision_requested" error={false} message="Correction requested. The worker can revise and resubmit this same task; no payout was released." />}
       {query.updated === "task_released" && <AdminNotice key="task_released" error={false} message={adminUpdatedCopy.task_released} />}
 
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -143,21 +147,46 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
             <p className="mt-2 whitespace-pre-wrap text-[12px] leading-6 text-slate-300">{submission.worker_notes || "The worker did not add notes."}</p>
           </Card>
 
+          {Boolean(revisionHistory?.length) && <Card className="p-4 sm:p-5">
+            <p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-400">Correction & resubmission history</p>
+            <ol className="mt-3 space-y-3">
+              {revisionHistory!.map((entry) => (
+                <li key={entry.id} className="rounded-lg border border-white/[.07] bg-[#081320] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                    <span className={entry.event_type === "revision_requested" ? "font-semibold text-amber-100" : "font-semibold text-[#8bf1e2]"}>{entry.event_type === "revision_requested" ? "Corrections requested" : "Worker resubmitted"}</span>
+                    <time className="text-slate-500">{formatDateTime(entry.created_at)}</time>
+                  </div>
+                  {entry.event_type === "revision_requested" && entry.reviewer_note && <p className="mt-2 whitespace-pre-wrap text-[11px] leading-5 text-slate-300">{entry.reviewer_note}</p>}
+                </li>
+              ))}
+            </ol>
+          </Card>}
+
           {pending ? (
             <Card className="border-[#2ee6c8]/20 p-4 sm:p-5">
               <p className="font-mono text-[9px] uppercase tracking-[.16em] text-[#5fd9c9]">Decision</p>
-              <div className="mt-3 grid gap-4 lg:grid-cols-2">
+              <p className="mt-1 text-[11px] leading-5 text-slate-400">Approve only training-ready work after checking it against the source, configured labels and task-specific instructions. Every failed review stays unpaid.</p>
+              <div className="mt-3 grid gap-4 xl:grid-cols-3">
                 <form action={reviewTaskSubmission} className="rounded-xl border border-[#2ee6c8]/25 bg-[#2ee6c8]/[.05] p-4">
                   <input type="hidden" name="submission_id" value={submission.id} />
                   <input type="hidden" name="decision" value="approved" />
                   <p className="text-sm font-semibold text-[#c8f5ee]">Approve & pay</p>
                   <p className="mt-1 text-[11px] leading-5 text-[#a4ece3]">{`${rate > 0 ? formatUsd(rate) : "The configured rate"} is credited to the worker's wallet immediately and written to the wallet ledger.`}</p>
+                  <fieldset className="mt-3 space-y-2 text-[10px] leading-4 text-[#c8f5ee]">
+                    <legend className="mb-2 font-semibold">Required quality gates — all must pass</legend>
+                    <label className="flex gap-2"><input type="checkbox" name="qa_completeness" value="1" required className="mt-0.5" />Coverage: all relevant targets/events are included; no material omissions or duplicates.</label>
+                    <label className="flex gap-2"><input type="checkbox" name="qa_grounding" value="1" required className="mt-0.5" />Source grounding: every annotation is supported by the media or source text.</label>
+                    <label className="flex gap-2"><input type="checkbox" name="qa_labels" value="1" required className="mt-0.5" />Label fidelity: configured labels and task rubric are followed exactly and consistently.</label>
+                    <label className="flex gap-2"><input type="checkbox" name="qa_precision" value="1" required className="mt-0.5" />Precision: boundaries, offsets and time ranges are accurate enough for model training.</label>
+                    <label className="flex gap-2"><input type="checkbox" name="qa_task_criteria" value="1" required className="mt-0.5" />Task criteria: instructions, ambiguity notes and any required evidence are satisfied.</label>
+                  </fieldset>
                   <label className="mt-3 block text-[11px] text-[#c8f5ee]">
-                    Approval note (optional)
-                    <textarea name="reviewer_note" rows={2} maxLength={1200} placeholder="Quality notes shared with the worker." className={fieldClass} />
+                    Reviewer note (required, shared with worker; at least 20 characters)
+                    <textarea name="reviewer_note" required minLength={20} rows={3} maxLength={1100} placeholder="Record what was checked and any quality observation." className={fieldClass} />
                   </label>
                   <SubmitButton className={`${primaryButton} mt-3 w-full`} pendingLabel="Approving…">Approve & pay {rate > 0 ? formatUsd(rate) : ""}</SubmitButton>
                 </form>
+                {submission.submitted_at && <RequestTaskCorrectionDialog submissionId={submission.id} submittedAt={submission.submitted_at} />}
                 {submission.submitted_at && <RejectTaskPermanentlyDialog submissionId={submission.id} submittedAt={submission.submitted_at} />}
               </div>
             </Card>

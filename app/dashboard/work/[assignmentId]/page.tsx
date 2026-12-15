@@ -78,6 +78,11 @@ export default async function TaskWorkspacePage({ params }: { params: Promise<{ 
       url: signed?.signedUrl ?? null,
     };
   }))).filter((file): file is EvidenceFile & { url: string | null } => file !== null);
+  const historyResult = row.submission_id
+    ? await db.from("gamdir_task_submission_history").select("event_type,reviewer_note,created_at")
+      .eq("submission_id", row.submission_id).eq("user_id", userId)
+      .order("created_at", { ascending: true }).limit(20)
+    : { data: [] };
 
   const task: WorkspaceTask = {
     assignmentId: row.assignment_id,
@@ -104,6 +109,7 @@ export default async function TaskWorkspacePage({ params }: { params: Promise<{ 
     evidence,
     workerNotes: row.worker_notes,
     reviewerNote: row.reviewer_note,
+    revisionHistory: (historyResult.data ?? []).map((entry) => ({ eventType: entry.event_type, reviewerNote: entry.reviewer_note, createdAt: entry.created_at })),
     submittedAt: row.submitted_at,
     reviewedAt: row.reviewed_at,
     payoutAmountUsd: row.payout_amount_usd == null ? null : Number(row.payout_amount_usd),

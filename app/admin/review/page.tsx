@@ -41,7 +41,8 @@ const FILTERS = [
   { key: "all", label: "All submissions" },
 ];
 
-const STATUS_TONE: Record<string, Tone> = { submitted: "amber", approved: "green", rejected: "red" };
+const STATUS_TONE: Record<string, Tone> = { submitted: "amber", revision_requested: "amber", approved: "green", rejected: "red" };
+const STATUS_LABEL: Record<string, string> = { submitted: "Awaiting review", revision_requested: "Correction requested", approved: "Approved", rejected: "Rejected permanently" };
 
 export default async function TaskReviewPage({ searchParams }: { searchParams: Promise<Search> }) {
   const { userId } = await requireAdmin();
@@ -141,7 +142,7 @@ export default async function TaskReviewPage({ searchParams }: { searchParams: P
                       </td>
                       <td className="px-4 py-4 text-[11px] text-slate-400">{formatDateTime(row.submitted_at)}</td>
                       <td className="px-4 py-4 font-mono text-xs text-slate-200">{formatUsd(row.pay_rate_usd)}</td>
-                      <td className="px-4 py-4"><Badge tone={STATUS_TONE[row.status] ?? "neutral"}>{row.status === "rejected" ? "Rejected" : row.status}</Badge>{row.reviewed_at && <p className="mt-1 text-[10px] text-slate-600">{formatDateTime(row.reviewed_at)}</p>}</td>
+                      <td className="px-4 py-4"><Badge tone={STATUS_TONE[row.status] ?? "neutral"}>{STATUS_LABEL[row.status] ?? row.status}</Badge>{row.reviewed_at && <p className="mt-1 text-[10px] text-slate-600">{formatDateTime(row.reviewed_at)}</p>}</td>
                       <td className="px-4 py-4 text-right"><Link href={`/admin/review/${row.id}`} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2ee6c8] px-3 py-2 text-[11px] font-semibold text-[#06211d] transition hover:bg-[#7bf3e3]">{row.status === "submitted" ? "Review work" : "View"} <span aria-hidden="true">→</span></Link></td>
                     </tr>
                   );
@@ -151,7 +152,7 @@ export default async function TaskReviewPage({ searchParams }: { searchParams: P
             <Pager basePath="/admin/review" pageParam="page" page={page} total={total} pageSize={PAGE_SIZE} params={{ status: status === "submitted" ? undefined : status, q: query }} />
           </>
         )}
-        <p className="text-[11px] leading-5 text-slate-600">Approving a paid ticket credits the worker&apos;s wallet balance with the task rate and writes an audit entry to the wallet ledger. Rejecting a ticket is permanent: the task leaves the worker’s queue, cannot be redone or reassigned, and their dashboard shows a red “Task Rejected - You cannot retry this task” badge.</p>
+        <p className="text-[11px] leading-5 text-slate-600">Correction-requested submissions remain in All submissions until the same worker resubmits. Approving credits the task rate only after the quality checklist passes. Permanent rejection blocks that worker from retrying; technical release is separate and does not punish the worker.</p>
       </section>
     </div>
   );
