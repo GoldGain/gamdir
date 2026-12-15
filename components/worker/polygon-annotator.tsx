@@ -1,10 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type TouchEvent as ReactTouchEvent } from "react";
+import { useTaskImage, useTaskSvgPixelScale } from "@/lib/task-media-client";
+import { TaskMediaStatus } from "@/components/worker/task-media-status";
 
 export type PolygonPoint = { x: number; y: number };
 export type PolygonAnnotation = { id: string; points: PolygonPoint[]; label: string };
 export type PolygonAnnotatorProps = {
+  mediaUrl: string | null;
+  assignmentId?: string;
   polygons: PolygonAnnotation[];
   labels?: string[];
   onChange: (polygons: PolygonAnnotation[]) => void;
@@ -24,8 +28,14 @@ const same = (a: PolygonAnnotation[], b: PolygonAnnotation[]) => JSON.stringify(
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const distance = (a: PolygonPoint, b: PolygonPoint) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disabled = false, width = 1000, height = 620 }: PolygonAnnotatorProps) {
+export function PolygonAnnotator({ mediaUrl, assignmentId, polygons, labels = ["Object"], onChange, disabled = false, width: configuredWidth, height: configuredHeight }: PolygonAnnotatorProps) {
+  const media = useTaskImage(mediaUrl, assignmentId);
+  // Existing payloads use this coordinate domain; loading an image must never reinterpret their points.
+  const width = configuredWidth ?? 1000;
+  const height = configuredHeight ?? 620;
+  const locked = disabled || media.status !== "ready";
   const svgRef = useRef<SVGSVGElement>(null);
+  const unitsPerPixel = useTaskSvgPixelScale(svgRef, width, height, media.status === "ready");
   const draftRef = useRef<PolygonPoint[]>([]);
   const zoomRef = useRef(1);
   const panRef = useRef<PolygonPoint>({ x: 0, y: 0 });
@@ -46,6 +56,16 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
   const lastValue = useRef(polygons);
 
   useEffect(() => {
+    draftRef.current = [];
+    tapRef.current = null;
+    dragRef.current = null;
+    pinchRef.current = null;
+    setDraft([]);
+    setHover(null);
+    setPanning(false);
+  }, [locked, mediaUrl]);
+
+  useEffect(() => {
     if (!labels.includes(activeLabel)) setActiveLabel(labels[0] ?? "Object");
   }, [activeLabel, labels]);
 
@@ -58,13 +78,17 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
     setPan(p);
   }, []);
 
+  useEffect(() => { setView(1, { x: 0, y: 0 }); }, [mediaUrl, setView]);
+
   const commit = useCallback((next: PolygonAnnotation[]) => {
+    if (locked) return;
     if (same(next, lastValue.current)) return;
-    setPast((history) => [...history.slice(-39), lastValue.current]);
+    const previous = lastValue.current;
+    setPast((history) => [...history.slice(-39), previous]);
     setFuture([]);
     lastValue.current = next;
     onChange(next);
-  }, [onChange]);
+  }, [locked, onChange]);
 
   useEffect(() => {
     if (!same(polygons, lastValue.current)) {
@@ -109,7 +133,7 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
   const fit = () => setView(1, { x: 0, y: 0 });
 
   const finish = useCallback(() => {
-    if (disabled) return;
+    if (locked) return;
     if (draftRef.current.length < 3) {
       draftRef.current = [];
       setDraft([]);
@@ -121,7 +145,7 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
     draftRef.current = [];
     setDraft([]);
     setHover(null);
-  }, [activeLabel, commit, disabled, polygons]);
+  }, [activeLabel, commit, locked, polygons]);
 
   const cancelDraft = () => {
     draftRef.current = [];
@@ -130,6 +154,7 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
   };
 
   const undo = () => {
+    if (locked) return;
     const previous = past.at(-1);
     if (!previous) return;
     setFuture((value) => [polygons, ...value]);
@@ -139,6 +164,7 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
   };
 
   const redo = () => {
+    if (locked) return;
     const next = future[0];
     if (!next) return;
     setPast((value) => [...value, polygons]);
@@ -148,10 +174,10 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
   };
 
   const addPoint = (point: PolygonPoint) => {
-    if (disabled) return;
+    if (locked) return;
     if (draftRef.current.length >= 3) {
       const first = draftRef.current[0];
-      if (distance(point, first) <= 14 / zoomRef.current) {
+      if (distance(point, first) <= 18 * unitsPerPixel / zoomRef.current) {
         finish();
         return;
       }
@@ -241,10 +267,12 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
   }
 
   function handleTouchEnd(event: ReactTouchEvent<SVGSVGElement>) {
-    if (event.touches.length < 2) pinchRef.current = null;
+    if (pinchRef.current) tapRef.current = null;
+    if (event.touches.length === 0) pinchRef.current = null;
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<SVGSVGElement>) {
+    if (locked) return;
     if (event.key === "Enter") {
       event.preventDefault();
       finish();
@@ -263,8 +291,8 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
   }
 
   const selected = useMemo(() => polygons.find((polygon) => polygon.id === selectedId), [polygons, selectedId]);
-  const strokeScale = 1 / zoom;
-  const canFinish = draft.length >= 3 && !disabled;
+  const strokeScale = unitsPerPixel / zoom;
+  const canFinish = draft.length >= 3 && !locked;
   const panClass = mode === "pan"
     ? "border-[#2ee6c8]/60 bg-[#2ee6c8]/[.14] text-[#8bf1e2]"
     : "border-white/10 text-slate-300 hover:border-white/30 hover:text-white";
@@ -296,6 +324,8 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
       </div>
 
       <div className="overflow-hidden rounded-xl border border-white/[.09] bg-[#060d16]">
+        <TaskMediaStatus kind="image" {...media} />
+        {media.status === "ready" && media.image && (
         <svg
           ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
@@ -316,12 +346,10 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
           onKeyDown={handleKeyDown}
         >
           <g transform={`translate(${pan.x} ${pan.y}) scale(${zoom})`}>
-            <rect width={width} height={height} fill="#091321" pointerEvents="none" />
-            <path d={`M0 ${height * .2}H${width}M0 ${height * .5}H${width}M0 ${height * .8}H${width}`} stroke="#102338" pointerEvents="none" />
-            <path d={`M${width * .2} 0V${height}M${width * .5} 0V${height}M${width * .8} 0V${height}`} stroke="#102338" pointerEvents="none" />
+            <image href={media.image.src} width={width} height={height} preserveAspectRatio="xMidYMid meet" crossOrigin="anonymous" pointerEvents="none" onError={media.renderFailed} />
 
             {polygons.map((polygon) => (
-              <g key={polygon.id} onPointerDown={(event) => { event.stopPropagation(); setSelectedId(polygon.id); }} onTouchStart={(event) => { event.stopPropagation(); setSelectedId(polygon.id); }}>
+              <g key={polygon.id} onPointerDown={(event) => { if (mode === "pan" || event.shiftKey || event.altKey || event.button === 1) return; event.stopPropagation(); setSelectedId(polygon.id); }}>
                 <polygon
                   points={polygon.points.map((point) => `${point.x},${point.y}`).join(" ")}
                   fill={`${colorFor(polygon.label, labels)}22`}
@@ -347,13 +375,14 @@ export function PolygonAnnotator({ polygons, labels = ["Object"], onChange, disa
             )}
           </g>
         </svg>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
         <span>{mode === "pan" ? "Pan mode: drag the canvas, pinch to zoom, then switch back to Draw." : "Tap or click to add points · tap the first point or press Enter to close · two-finger pinch to zoom."}</span>
         <span className="font-mono">{polygons.length} polygon{polygons.length === 1 ? "" : "s"}{draft.length ? ` · ${draft.length} point${draft.length === 1 ? "" : "s"} in progress` : ""}</span>
       </div>
-      <p className="text-[11px] text-slate-600">{selected ? `Selected: ${selected.label}` : "No polygon selected"} · Press Delete to remove the selected polygon.</p>
+      <p className="text-[11px] text-slate-600">{selected ? `Selected: ${selected.label}` : "No polygon selected"} · {disabled ? "Read-only preview: pan and zoom to inspect." : "Press Delete to remove the selected polygon."}</p>
     </div>
   );
 }

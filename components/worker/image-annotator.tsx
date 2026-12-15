@@ -4,9 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image as KonvaImage, Layer, Rect, Stage, Text, Transformer } from "react-konva";
 import type Konva from "konva";
 import type { BoxAnnotation } from "@/lib/task-work";
+import { isTaskMediaEditingTarget } from "@/lib/task-media";
+import { useTaskImage } from "@/lib/task-media-client";
+import { TaskMediaStatus } from "@/components/worker/task-media-status";
 
 type Props = {
   imageUrl: string | null;
+  assignmentId?: string;
   labels: string[];
   boxes: BoxAnnotation[];
   onChange: (boxes: BoxAnnotation[]) => void;
@@ -20,24 +24,8 @@ function colorFor(label: string, labels: string[]) {
   return LABEL_COLORS[index % LABEL_COLORS.length];
 }
 
-function useHtmlImage(url: string | null) {
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  useEffect(() => {
-    setImage(null);
-    if (!url) { setStatus("error"); return; }
-    setStatus("loading");
-    const element = new window.Image();
-    let active = true;
-    element.onload = () => { if (active) { setImage(element); setStatus("ready"); } };
-    element.onerror = () => { if (active) setStatus("error"); };
-    element.src = url;
-    return () => { active = false; element.onload = null; element.onerror = null; };
-  }, [url]);
-  return { image, status };
-}
-
-export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disabled = false }: Props) {
+export default function ImageAnnotator({ imageUrl, assignmentId, labels, boxes, onChange, disabled = false }: Props) {
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const transformerRef = useRef<Konva.Transformer>(null);
@@ -48,12 +36,16 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
   const [activeLabel, setActiveLabel] = useState(labels[0] ?? "Object");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
-  const { image, status } = useHtmlImage(imageUrl);
+  const media = useTaskImage(imageUrl, assignmentId);
+  const { image, status } = media;
+  const locked = disabled || status !== "ready";
+
+  useEffect(() => { startRef.current = null; setDraft(null); }, [locked, imageUrl]);
 
   useEffect(() => {
     const element = containerRef.current;
     if (!element) return;
-    const update = () => setContainerWidth(Math.max(280, element.clientWidth));
+    const update = () => setContainerWidth(Math.max(1, element.clientWidth));
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
@@ -77,9 +69,9 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
     const transformer = transformerRef.current;
     if (!transformer) return;
     const node = selectedId ? rectRefs.current.get(selectedId) : null;
-    transformer.nodes(node ? [node] : []);
+    transformer.nodes(node && !locked ? [node] : []);
     transformer.getLayer()?.batchDraw();
-  }, [selectedId, boxes, scale]);
+  }, [selectedId, boxes, scale, locked]);
 
   const pointer = useCallback(() => {
     const stage = stageRef.current;
@@ -92,7 +84,8 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
   }, [image, scale]);
 
   function begin() {
-    if (disabled || !image) return;
+    if (locked || !image) return;
+    workspaceRef.current?.focus({ preventScroll: true });
     const point = pointer();
     if (!point) return;
     startRef.current = point;
@@ -101,7 +94,7 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
   }
 
   function move() {
-    if (!startRef.current) return;
+    if (locked || !startRef.current) return;
     const point = pointer();
     if (!point) return;
     const start = startRef.current;
@@ -118,7 +111,7 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
     const point = pointer();
     startRef.current = null;
     setDraft(null);
-    if (!start || !point) return;
+    if (locked || !start || !point) return;
     const width = Math.abs(point.x - start.x);
     const height = Math.abs(point.y - start.y);
     if (width < 6 || height < 6) return;
@@ -136,32 +129,28 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
   }
 
   function updateBox(id: string, patch: Partial<BoxAnnotation>) {
+    if (locked) return;
     onChange(boxes.map((box) => (box.id === id ? { ...box, ...patch } : box)));
   }
 
   function removeBox(id: string) {
+    if (locked) return;
     onChange(boxes.filter((box) => box.id !== id));
     if (selectedId === id) setSelectedId(null);
   }
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
-        const target = event.target as HTMLElement | null;
-        if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
-        event.preventDefault();
-        onChange(boxes.filter((box) => box.id !== selectedId));
-        setSelectedId(null);
-      }
+  function onKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (locked || isTaskMediaEditingTarget(event.target)) return;
+    if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
+      event.preventDefault();
+      removeBox(selectedId);
     }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [boxes, onChange, selectedId]);
+  }
 
   const selected = boxes.find((box) => box.id === selectedId) ?? null;
 
   return (
-    <div className="space-y-4">
+    <div ref={workspaceRef} tabIndex={0} onKeyDown={onKey} className="space-y-4 outline-none">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Active label">
           {labels.length === 0 && <span className="text-xs text-slate-500">No labels configured</span>}
@@ -189,15 +178,7 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
       </div>
 
       <div ref={containerRef} className="overflow-auto rounded-xl border border-white/[.09] bg-[#060d16]">
-        {status === "loading" && <div className="grid h-[380px] place-items-center text-xs text-slate-500">Loading task image…</div>}
-        {status === "error" && (
-          <div className="grid h-[320px] place-items-center px-6 text-center">
-            <div>
-              <p className="text-sm font-medium text-slate-200">The task image could not be loaded</p>
-              <p className="mt-1.5 text-xs text-slate-500">Check the task media URL with an administrator before submitting.</p>
-            </div>
-          </div>
-        )}
+        <TaskMediaStatus kind="image" {...media} />
         {status === "ready" && image && (
           <Stage
             ref={stageRef}
@@ -206,9 +187,10 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
             onMouseDown={begin}
             onMouseMove={move}
             onMouseUp={end}
-            onTouchStart={begin}
-            onTouchMove={move}
+            onTouchStart={(event) => { if (event.evt.touches.length !== 1) { startRef.current = null; setDraft(null); return; } begin(); }}
+            onTouchMove={(event) => { if (event.evt.touches.length !== 1) { startRef.current = null; setDraft(null); return; } event.evt.preventDefault(); move(); }}
             onTouchEnd={end}
+            onTouchCancel={() => { startRef.current = null; setDraft(null); }}
             className="block touch-none"
           >
             <Layer>
@@ -225,8 +207,8 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
                   strokeWidth={selectedId === box.id ? 2.5 : 1.8}
                   fill={`${colorFor(box.label, labels)}1f`}
                   draggable={!disabled}
-                  onMouseDown={(event) => { event.cancelBubble = true; setSelectedId(box.id); }}
-                  onTouchStart={(event) => { event.cancelBubble = true; setSelectedId(box.id); }}
+                  onMouseDown={(event) => { event.cancelBubble = true; setSelectedId(box.id); workspaceRef.current?.focus({ preventScroll: true }); }}
+                  onTouchStart={(event) => { event.cancelBubble = true; setSelectedId(box.id); workspaceRef.current?.focus({ preventScroll: true }); }}
                   onDragEnd={(event) => {
                     updateBox(box.id, {
                       x: Math.max(0, Math.round(event.target.x() / scale)),
@@ -262,7 +244,7 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
                 />
               ))}
               {draft && <Rect x={draft.x * scale} y={draft.y * scale} width={draft.width * scale} height={draft.height * scale} stroke="#ffffff" strokeWidth={1.2} dash={[4, 3]} fill="#ffffff12" listening={false} />}
-              <Transformer
+              {!locked && <Transformer
                 ref={transformerRef}
                 rotateEnabled={false}
                 flipEnabled={false}
@@ -272,7 +254,7 @@ export default function ImageAnnotator({ imageUrl, labels, boxes, onChange, disa
                 anchorFill="#06211d"
                 anchorSize={8}
                 boundBoxFunc={(oldBox, newBox) => (newBox.width < 6 || newBox.height < 6 ? oldBox : newBox)}
-              />
+              />}
             </Layer>
           </Stage>
         )}

@@ -5,6 +5,7 @@ import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
 import { decryptPayoutDetails } from "@/lib/payout-crypto";
 import { dueDateToIso } from "@/lib/task-assignment";
+import { isTaskControlId, taskControlInput } from "@/app/admin/tasks/task-control-policy";
 import { renderAccountBannedEmail, renderDocumentApprovedEmail, renderDocumentRejectedEmail, renderFraudCertificateBanEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
 
 const DOCS = "/admin/verification";
@@ -430,8 +431,8 @@ export async function reviewTaskSubmission(formData: FormData) {
   const decision = clean(formData, "decision", 20);
   const note = multiline(formData, "reviewer_note", 1200);
   const safeId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(submissionId);
-  if (!safeId || !["approved", "rejected"].includes(decision)) redirect(`${REVIEW}?error=review_invalid`);
-  if (decision === "rejected" && note.length < 12) redirect(`${REVIEW}/${submissionId}?error=review_note`);
+  // Permanent rejection has its own action, confirmation and stale-page token.
+  if (!safeId || decision !== "approved") redirect(`${REVIEW}?error=review_invalid`);
 
   const { data, error } = await adminDb().rpc("admin_review_gamdir_task_submission", {
     p_admin_id: reviewerId,
@@ -447,6 +448,52 @@ export async function reviewTaskSubmission(formData: FormData) {
   }
   const amount = Number(data ?? 0);
   redirect(`${REVIEW}/${submissionId}?updated=${decision}&amount=${amount.toFixed(2)}`);
+}
+
+export async function rejectTaskSubmissionPermanently(formData: FormData) {
+  const adminId = await adminIdentity();
+  const input = taskControlInput(formData, "submission_id", "submitted_at");
+  if (!input.valid) redirect(`${REVIEW}?error=task_control_confirmation`);
+  const returnTo = `${REVIEW}/${input.id}`;
+  if (!input.validNote) redirect(`${returnTo}?error=review_note`);
+  const { error } = await adminDb().rpc("admin_reject_gamdir_task_submission_permanently", {
+    p_admin_id: adminId,
+    p_submission_id: input.id,
+    p_expected_submitted_at: input.timestamp,
+    p_note: input.note,
+  });
+  if (error) {
+    if (error.message.includes("admin_required")) redirect("/dashboard");
+    if (error.message.includes("task_control_stale") || error.message.includes("submission_not_pending") || error.message.includes("submission_not_found")) redirect(`${returnTo}?error=review_stale`);
+    if (error.message.includes("review_note_required")) redirect(`${returnTo}?error=review_note`);
+    if (error.message.includes("paid_work_protected")) redirect(`${returnTo}?error=task_release_paid`);
+    redirect(`${returnTo}?error=task_control_unavailable`);
+  }
+  redirect(`${returnTo}?updated=rejected`);
+}
+
+export async function releaseTaskAssignment(formData: FormData) {
+  const adminId = await adminIdentity();
+  const input = taskControlInput(formData, "assignment_id", "updated_at");
+  const taskId = String(formData.get("task_id") ?? "").trim();
+  const submissionId = String(formData.get("return_submission_id") ?? "").trim();
+  const returnTo = isTaskControlId(submissionId) ? `${REVIEW}/${submissionId}` : isTaskControlId(taskId) ? `${TASKS}/${taskId}` : TASKS;
+  if (!input.valid) redirect(`${returnTo}?error=task_control_confirmation`);
+  if (!input.validNote) redirect(`${returnTo}?error=task_release_note`);
+  const { error } = await adminDb().rpc("admin_release_gamdir_task_assignment", {
+    p_admin_id: adminId,
+    p_assignment_id: input.id,
+    p_expected_updated_at: input.timestamp,
+    p_note: input.note,
+  });
+  if (error) {
+    if (error.message.includes("admin_required")) redirect("/dashboard");
+    if (error.message.includes("paid_work_protected")) redirect(`${returnTo}?error=task_release_paid`);
+    if (error.message.includes("task_control_stale") || error.message.includes("assignment_not_releasable") || error.message.includes("assignment_not_found")) redirect(`${returnTo}?error=task_release_stale`);
+    if (error.message.includes("release_note_required")) redirect(`${returnTo}?error=task_release_note`);
+    redirect(`${returnTo}?error=task_control_unavailable`);
+  }
+  redirect(`${returnTo}?updated=task_released`);
 }
 
 export async function setTaskArchived(formData: FormData) {
@@ -506,6 +553,9 @@ export async function assignTask(formData: FormData) {
     if (error.message.includes("task_rejected_permanent")) redirect(`${TASKS}?error=assignment_rejected#tasks`);
     if (error.message.includes("task_not_open")) redirect(`${TASKS}?error=assignment_closed#tasks`);
     if (error.message.includes("voice_task_private_assignment_forbidden")) redirect(`${TASKS}?error=voice_assignment#tasks`);
+    if (error.message.includes("assignment_already_active")) redirect(`${TASKS}?error=assignment_active#tasks`);
+    if (error.message.includes("paid_work_protected")) redirect(`${TASKS}?error=task_release_paid#tasks`);
+    if (error.message.includes("admin_required")) redirect("/dashboard");
     redirect(`${TASKS}?error=assignment#tasks`);
   }
 

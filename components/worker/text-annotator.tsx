@@ -40,6 +40,7 @@ export default function TextAnnotator({ text, labels, spans, onChange, disabled 
   }
 
   function commit(startIndex: number, endIndex: number) {
+    if (disabled) return;
     const first = tokens[Math.min(startIndex, endIndex)];
     const last = tokens[Math.max(startIndex, endIndex)];
     if (!first || !last) return;
@@ -135,12 +136,12 @@ export default function TextAnnotator({ text, labels, spans, onChange, disabled 
                 <tr key={span.id} className="border-t border-white/[.06]">
                   <td className="max-w-[280px] px-3 py-2.5"><span className="block truncate text-slate-200" title={span.text}>“{span.text}”</span></td>
                   <td className="px-3 py-2.5">
-                    <select value={span.label} onChange={(event) => onChange(spans.map((item) => item.id === span.id ? { ...item, label: event.target.value } : item))} disabled={disabled} className="rounded-md border border-white/10 bg-[#081320] px-2 py-1 text-[11px] text-white outline-none">
+                    <select value={span.label} onChange={(event) => { if (!disabled) onChange(spans.map((item) => item.id === span.id ? { ...item, label: event.target.value } : item)); }} disabled={disabled} className="rounded-md border border-white/10 bg-[#081320] px-2 py-1 text-[11px] text-white outline-none">
                       {labels.map((label) => <option key={label} value={label}>{label}</option>)}
                     </select>
                   </td>
                   <td className="hidden px-3 py-2.5 font-mono text-[10px] text-slate-500 sm:table-cell">{span.start}–{span.end}</td>
-                  <td className="px-3 py-2.5 text-right"><button type="button" onClick={() => onChange(spans.filter((item) => item.id !== span.id))} disabled={disabled} className="text-[11px] text-slate-500 hover:text-rose-300 disabled:opacity-30">Remove</button></td>
+                  <td className="px-3 py-2.5 text-right"><button type="button" onClick={() => { if (!disabled) onChange(spans.filter((item) => item.id !== span.id)); }} disabled={disabled} className="text-[11px] text-slate-500 hover:text-rose-300 disabled:opacity-30">Remove</button></td>
                 </tr>
               ))}
             </tbody>

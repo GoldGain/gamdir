@@ -72,6 +72,9 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
   const categories = categoriesResult.data ?? [];
   const workers = (workersResult.data ?? []) as AssignableWorker[];
   const pending = pendingResult.error ? null : pendingResult.count ?? 0;
+  const mediaErrorsResult = await db.from("gamdir_task_media_errors")
+    .select("id,task_id,assignment_id,user_id,media_kind,error_code,attempts,last_reported_at")
+    .order("last_reported_at", { ascending: false }).limit(50);
   const importedCount = Number.parseInt(params.count ?? "", 10);
   const notice = params.updated
     ? `${adminUpdatedCopy[params.updated] ?? "Record updated."}${params.updated === "imported" && Number.isFinite(importedCount) ? ` ${importedCount} ticket${importedCount === 1 ? "" : "s"} added.` : ""}${mailSuffixCopy(params.mail)}`
@@ -183,6 +186,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
                             }}
                           />
                           <AssignTaskDialog taskId={task.id} taskTitle={task.title} taskStatus={task.status} taskKind={task.task_kind} workers={workers} />
+                          <Link href={`/admin/tasks/${task.id}`} className="rounded-lg border border-white/10 px-3 py-2 text-[11px] text-amber-100 hover:border-amber-300/30">Assignments / Release</Link>
                           <ArchiveTaskButton taskId={task.id} archived={task.status === "archived"} />
                           {task.task_kind === "standard" && <TaskMarketplaceVisibilityButton taskId={task.id} visible={task.marketplace_visible} />}
                         </div>
@@ -196,6 +200,24 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
           </>
         )}
         <p className="mt-3 text-[11px] leading-5 text-slate-600">The Budget column is credited to the worker&apos;s wallet after administrator QA approval. Edit the rate before review when the research scope changes. Hidden open standard tickets stay assignable privately; voice-conversation tickets remain public and are never privately assigned.</p>
+      </section>
+      <section aria-label="Reported task media errors" className="space-y-3">
+        <h2 className="text-lg font-semibold text-white">Technical task errors</h2>
+        <p className="text-xs leading-6 text-slate-400">Latest 50 worker-reported media failures. These diagnostics do not reject or penalize a worker. Open Assignments / Release for technical recovery; permanent rejection is a separate quality decision.</p>
+        {mediaErrorsResult.error ? <p className="text-xs text-slate-500">Media diagnostics are unavailable. Apply the task-media-errors migration to enable this section; assignment release remains separate.</p> : !mediaErrorsResult.data?.length ? <p className="text-xs text-slate-500">No task media errors have been reported.</p> : (
+          <TableShell caption="Reported media failures" minWidth={900}>
+            <TableHead columns={["Task / assignment", "Worker", "Media", "Error", "Attempts", "Last reported", "Recovery"]} />
+            <tbody>{mediaErrorsResult.data.map((failure) => <tr key={failure.id} className="border-t border-white/[.06] text-xs text-slate-300">
+              <td className="px-4 py-3"><p>{tasks.find((task) => task.id === failure.task_id)?.title ?? failure.task_id}</p><p className="mt-1 font-mono text-[10px] text-slate-500">{failure.assignment_id}</p></td>
+              <td className="px-4 py-3 font-mono text-[10px]">{failure.user_id}</td>
+              <td className="px-4 py-3">{failure.media_kind}</td>
+              <td className="px-4 py-3">{failure.error_code.replace(/_/g, " ")}</td>
+              <td className="px-4 py-3">{failure.attempts}</td>
+              <td className="px-4 py-3">{formatDateTime(failure.last_reported_at)}</td>
+              <td className="px-4 py-3"><Link href={`/admin/tasks/${failure.task_id}`} className="text-amber-100 hover:underline">Assignments / Release →</Link></td>
+            </tr>)}</tbody>
+          </TableShell>
+        )}
       </section>
     </div>
   );

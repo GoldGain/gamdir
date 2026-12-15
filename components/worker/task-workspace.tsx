@@ -101,14 +101,15 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const started = useRef(false);
+  const edit = <T,>(setter: (value: T) => void) => (value: T) => { if (!readOnly) setter(value); };
 
   useEffect(() => {
-    if (started.current || task.assignmentStatus !== "assigned") return;
+    if (readOnly || started.current || task.assignmentStatus !== "assigned") return;
     started.current = true;
     void startTaskWork(task.assignmentId).then((result) => {
       if (result.ok && result.status) setStatus(result.status);
     });
-  }, [task.assignmentId, task.assignmentStatus]);
+  }, [task.assignmentId, task.assignmentStatus, readOnly]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -122,6 +123,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
   }, [readOnly, submitting, boxes, polygons, keypoints, lidarBoxes, spans, segments, evidence, transcript, notes, rubric]);
 
   async function submit() {
+    if (readOnly || submitting) return;
     setError(null);
     const problem = validateSubmission({ workType: task.workType, annotationTool: task.annotationTool, boxes, polygons, keypoints, lidarBoxes, spans, segments, evidence, requiresUpload: task.requiresUpload });
     if (problem) { setError(problem); document.getElementById("workspace-tool")?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
@@ -141,6 +143,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
   const currentStep = stepIndex(status, task.submissionStatus);
   const rate = task.payRateUsd;
   const annotationTool = task.annotationTool ?? (task.workType === "image" ? "box" : task.workType === "text" ? "text" : task.workType === "video" ? "video_scrub" : null);
+  const toolTitle = annotationTool === "polygon" ? "Segmentation studio" : annotationTool === "keypoint" ? "Keypoint studio" : annotationTool === "lidar" ? "3D point-cloud studio" : work.tool;
   const lidarPoints: LidarPoint[] = Array.isArray(task.assetMetadata?.points)
     ? task.assetMetadata.points as LidarPoint[]
     : Array.from({ length: 120 }, (_, index) => ({ x: ((index * 17) % 38) - 19, y: ((index * 29) % 24) - 12, z: ((index * 11) % 8) / 2, intensity: (index % 10) / 10 }));
@@ -227,7 +230,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Budget</dt><dd className="mt-1 font-semibold text-white">{rate > 0 ? formatUsd(rate) : "Rate pending"}</dd></div>
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Due</dt><dd className="mt-1 text-slate-200">{formatDueDate(task.dueAt)}</dd></div>
               <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Program</dt><dd className="mt-1 truncate text-slate-200">{task.categoryName || "Research"}</dd></div>
-              <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Tool</dt><dd className="mt-1 truncate text-slate-200">{work.tool}</dd></div>
+              <div><dt className="font-mono text-[9px] uppercase tracking-[.12em] text-slate-600">Tool</dt><dd className="mt-1 text-slate-200">{toolTitle}</dd></div>
             </dl>
 
             {task.assignmentNote && <p className="mt-3 rounded-lg border border-white/[.06] bg-white/[.02] px-3 py-2 text-[11px] leading-5 text-slate-400"><span className="font-semibold text-slate-200">Note from Gamdir: </span>{task.assignmentNote}</p>}
@@ -276,7 +279,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
           <section id="workspace-tool" className="scroll-mt-[110px] rounded-xl border border-white/[.08] bg-[#0d1a28]">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[.07] px-4 py-3.5 sm:px-5">
               <div>
-                <p className="font-mono text-[9px] font-semibold uppercase tracking-[.18em] text-[#5fd9c9]">{work.tool}</p>
+                <p className="font-mono text-[9px] font-semibold uppercase tracking-[.18em] text-[#5fd9c9]">{toolTitle}</p>
               <p className="mt-0.5 text-[11px] text-slate-500">{readOnly ? "Submission preview — read only" : task.requiresUpload ? "Complete the annotation and attach the required file." : "All annotations are saved with your submission. Press Ctrl/Cmd + Enter to submit."}</p>
               </div>
               <div className="flex items-center gap-2">
@@ -286,16 +289,16 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             </div>
             <div className="p-4 sm:p-5">
               {task.workType === "image" && annotationTool === "box" && (
-                <ImageAnnotator imageUrl={task.mediaUrl} labels={task.labels.length ? task.labels : ["Object"]} boxes={boxes} onChange={setBoxes} disabled={readOnly} />
+                <ImageAnnotator imageUrl={task.mediaUrl} assignmentId={task.assignmentId} labels={task.labels.length ? task.labels : ["Object"]} boxes={boxes} onChange={edit(setBoxes)} disabled={readOnly} />
               )}
-              {task.workType === "image" && annotationTool === "polygon" && <PolygonAnnotator polygons={polygons} labels={task.labels.length ? task.labels : ["Region"]} onChange={setPolygons} disabled={readOnly} />}
-              {task.workType === "image" && annotationTool === "keypoint" && <KeypointAnnotator keypoints={keypoints.map((point) => ({ ...point, visibility: point.visibility === "outside" ? "not_visible" : point.visibility }))} onChange={(next) => setKeypoints(next)} disabled={readOnly} />}
-              {task.workType === "image" && annotationTool === "lidar" && <LidarViewer points={lidarPoints} boxes={lidarBoxes as LidarBox[]} labels={task.labels.length ? task.labels : ["Object"]} onChange={(next) => setLidarBoxes(next as LidarBoxAnnotation[])} disabled={readOnly} />}
+              {task.workType === "image" && annotationTool === "polygon" && <PolygonAnnotator mediaUrl={task.mediaUrl} assignmentId={task.assignmentId} polygons={polygons} labels={task.labels.length ? task.labels : ["Region"]} onChange={edit(setPolygons)} disabled={readOnly} />}
+              {task.workType === "image" && annotationTool === "keypoint" && <KeypointAnnotator mediaUrl={task.mediaUrl} assignmentId={task.assignmentId} keypoints={keypoints.map((point) => ({ ...point, visibility: point.visibility === "outside" ? "not_visible" : point.visibility }))} onChange={edit((next) => setKeypoints(next))} disabled={readOnly} />}
+              {task.workType === "image" && annotationTool === "lidar" && <LidarViewer mediaUrl={task.mediaUrl} assignmentId={task.assignmentId} points={lidarPoints} boxes={lidarBoxes as LidarBox[]} labels={task.labels.length ? task.labels : ["Object"]} onChange={edit((next) => setLidarBoxes(next as LidarBoxAnnotation[]))} disabled={readOnly} />}
               {(task.workType === "text" || task.workType === "response") && (
-                <TextAnnotator text={task.sourceText ?? ""} labels={task.labels.length ? task.labels : ["Entity"]} spans={spans} onChange={setSpans} disabled={readOnly} />
+                <TextAnnotator text={task.sourceText ?? ""} labels={task.labels.length ? task.labels : ["Entity"]} spans={spans} onChange={edit(setSpans)} disabled={readOnly} />
               )}
               {(task.workType === "audio" || task.workType === "video") && (
-                <MediaAnnotator mediaUrl={task.mediaUrl} kind={task.workType} labels={task.labels.length ? task.labels : ["Segment"]} segments={segments} onChange={setSegments} transcript={transcript} onTranscriptChange={setTranscript} disabled={readOnly} />
+                <MediaAnnotator mediaUrl={task.mediaUrl} assignmentId={task.assignmentId} kind={task.workType} labels={task.labels.length ? task.labels : ["Segment"]} segments={segments} onChange={edit(setSegments)} transcript={transcript} onTranscriptChange={edit(setTranscript)} disabled={readOnly} />
               )}
             </div>
           </section>
@@ -304,7 +307,7 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             <section className="rounded-xl border border-white/[.08] bg-[#0d1a28] p-4 sm:p-5">
               <label className="text-[11px] font-semibold text-slate-200">
                 Evaluation rubric and verdict
-                <textarea value={rubric} onChange={(event) => setRubric(event.target.value.slice(0, 2000))} rows={3} disabled={readOnly} placeholder="Score each rubric dimension and justify the verdict with evidence from the response." className="mt-2 w-full rounded-lg border border-white/10 bg-[#081320] px-3 py-2.5 text-xs leading-6 text-white outline-none placeholder:text-slate-600 focus:border-[#2ee6c8]/60 disabled:opacity-60" />
+                <textarea value={rubric} onChange={(event) => { if (!readOnly) setRubric(event.target.value.slice(0, 2000)); }} rows={3} disabled={readOnly} placeholder="Score each rubric dimension and justify the verdict with evidence from the response." className="mt-2 w-full rounded-lg border border-white/10 bg-[#081320] px-3 py-2.5 text-xs leading-6 text-white outline-none placeholder:text-slate-600 focus:border-[#2ee6c8]/60 disabled:opacity-60" />
               </label>
             </section>
           )}
@@ -316,14 +319,14 @@ export default function TaskWorkspace({ task }: { task: WorkspaceTask }) {
             </div>
             <p className="mt-1 text-[11px] leading-5 text-slate-500">Attach corrected outputs, recordings, screenshots or evidence that helps QA verify your work. Files are uploaded privately and are visible only to the research team.</p>
             <div className="mt-3">
-              <EvidenceUploader files={evidence} onChange={setEvidence} disabled={readOnly} hint={task.requiresUpload ? "This task requires at least one uploaded file. Accepted: images, audio, video, PDF, text, JSON, ZIP." : undefined} />
+              <EvidenceUploader files={evidence} onChange={edit(setEvidence)} disabled={readOnly} hint={task.requiresUpload ? "This task requires at least one uploaded file. Accepted: images, audio, video, PDF, text, JSON, ZIP." : undefined} />
             </div>
           </section>
 
           <section className="rounded-xl border border-white/[.08] bg-[#0d1a28] p-4 sm:p-5">
             <label className="text-[11px] font-semibold text-slate-200">
               Submission notes for the reviewer
-              <textarea value={notes} onChange={(event) => setNotes(event.target.value.slice(0, 4000))} rows={4} disabled={readOnly} placeholder="Summarise your approach, flag ambiguous cases, and mention any file you attached." className="mt-2 w-full rounded-lg border border-white/10 bg-[#081320] px-3 py-2.5 text-xs leading-6 text-white outline-none placeholder:text-slate-600 focus:border-[#2ee6c8]/60 disabled:opacity-60" />
+              <textarea value={notes} onChange={(event) => { if (!readOnly) setNotes(event.target.value.slice(0, 4000)); }} rows={4} disabled={readOnly} placeholder="Summarise your approach, flag ambiguous cases, and mention any file you attached." className="mt-2 w-full rounded-lg border border-white/10 bg-[#081320] px-3 py-2.5 text-xs leading-6 text-white outline-none placeholder:text-slate-600 focus:border-[#2ee6c8]/60 disabled:opacity-60" />
             </label>
           </section>
 

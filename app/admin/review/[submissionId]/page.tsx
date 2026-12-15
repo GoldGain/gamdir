@@ -4,11 +4,12 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
 import { adminDb } from "@/lib/db";
 import { formatUsd } from "@/lib/currency";
-import { adminErrorCopy } from "@/lib/admin-messages";
+import { adminErrorCopy, adminUpdatedCopy } from "@/lib/admin-messages";
 import { instructionSteps, isWorkType, normalizeLabelSet, ticketCode, WORK_TYPE_META, type EvidenceFile, type SubmissionPayload } from "@/lib/task-work";
 import { reviewTaskSubmission } from "@/app/admin/actions";
-import { Badge, Card, fieldClass, formatDateTime, primaryButton, secondaryButton, type Tone } from "@/components/admin/ui";
+import { Badge, Card, fieldClass, formatDateTime, primaryButton, type Tone } from "@/components/admin/ui";
 import { SubmitButton } from "@/components/admin/dialog";
+import { RejectTaskPermanentlyDialog, ReleaseTaskDialog } from "@/components/admin/task-review-controls";
 import AdminNotice from "../../notice";
 import WorkPreview, { type PreviewEvidence } from "@/components/admin/work-preview";
 import { FormattedText } from "@/components/formatted-text";
@@ -56,8 +57,8 @@ type Bundle = {
   wallet: { balance_usd: number | string };
 };
 
-const STATUS_TONE: Record<string, Tone> = { submitted: "amber", approved: "green", rejected: "red" };
-const STATUS_LABEL: Record<string, string> = { submitted: "Awaiting review", approved: "Approved", rejected: "Rejected permanently" };
+const STATUS_TONE: Record<string, Tone> = { submitted: "amber", approved: "green", rejected: "red", released: "neutral" };
+const STATUS_LABEL: Record<string, string> = { submitted: "Awaiting review", approved: "Approved", rejected: "Rejected permanently", released: "Released (technical recovery)" };
 
 export default async function SubmissionReviewPage({ params, searchParams }: { params: Promise<{ submissionId: string }>; searchParams: Promise<{ error?: string; updated?: string; amount?: string }> }) {
   const { submissionId } = await params;
@@ -66,6 +67,11 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
   const { userId } = await requireAdmin();
 
   const db = adminDb();
+  // Read the version BEFORE the display bundle. A concurrent retry then makes
+  // this token stale instead of letting an old work preview release newer work.
+  const { data: versionRow } = await db.from("gamdir_task_submissions")
+    .select("assignment:gamdir_task_assignments(updated_at,status)").eq("id", submissionId).maybeSingle();
+  const assignmentVersion = versionRow?.assignment as unknown as { updated_at: string; status: string } | null;
   const { data, error } = await db.rpc("admin_get_gamdir_task_submission", { p_admin_id: userId, p_submission_id: submissionId });
   if (error || !data) notFound();
   const bundle = data as Bundle;
@@ -99,6 +105,7 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
       {query.error && <AdminNotice key={`error-${query.error}`} error message={adminErrorCopy[query.error] ?? "The review operation was not completed."} />}
       {query.updated === "approved" && <AdminNotice key="approved" error={false} message={`Work approved. ${formatUsd(Number(query.amount ?? rate))} was credited to ${worker.name || worker.email}'s wallet.`} />}
       {query.updated === "rejected" && <AdminNotice key="rejected" error={false} message="Task rejected permanently. The worker cannot reopen or resubmit this ticket." />}
+      {query.updated === "task_released" && <AdminNotice key="task_released" error={false} message={adminUpdatedCopy.task_released} />}
 
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
@@ -151,17 +158,7 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
                   </label>
                   <SubmitButton className={`${primaryButton} mt-3 w-full`} pendingLabel="Approving…">Approve & pay {rate > 0 ? formatUsd(rate) : ""}</SubmitButton>
                 </form>
-                <form action={reviewTaskSubmission} className="rounded-xl border border-rose-300/20 bg-rose-400/[.04] p-4">
-                  <input type="hidden" name="submission_id" value={submission.id} />
-                  <input type="hidden" name="decision" value="rejected" />
-                  <p className="text-sm font-semibold text-rose-100">Reject permanently</p>
-                  <p className="mt-1 text-[11px] leading-5 text-rose-100/70">The task is removed from the worker’s queue permanently. They cannot redo, revise or resubmit it, and a red “Task Rejected - You cannot retry this task” badge appears on their dashboard.</p>
-                  <label className="mt-3 block text-[11px] text-rose-100">
-                    Rejection reason (required)
-                    <textarea name="reviewer_note" required minLength={12} maxLength={1200} rows={3} placeholder="e.g. The annotations miss the main subject; quality is below the brief." className={fieldClass} />
-                  </label>
-                  <SubmitButton className={`${secondaryButton} mt-3 w-full border-rose-300/30 text-rose-100 hover:border-rose-300/60`} pendingLabel="Sending…">Reject permanently</SubmitButton>
-                </form>
+                {submission.submitted_at && <RejectTaskPermanentlyDialog submissionId={submission.id} submittedAt={submission.submitted_at} />}
               </div>
             </Card>
           ) : (
@@ -176,6 +173,12 @@ export default async function SubmissionReviewPage({ params, searchParams }: { p
                 <div><dt className="text-slate-500">Worker wallet now</dt><dd className="mt-1 font-mono text-slate-200">{formatUsd(walletBalance)}</dd></div>
               </dl>
               {submission.reviewer_note && <p className="mt-3 rounded-lg border border-white/[.07] bg-[#081320] px-3 py-2.5 text-[11px] leading-5 text-slate-300"><span className="font-semibold text-slate-100">Reviewer note: </span>{submission.reviewer_note}</p>}
+            </Card>
+          )}
+          {submission.status !== "approved" && submission.status !== "rejected" && assignmentVersion && ["assigned", "in_progress", "submitted"].includes(assignmentVersion.status) && (
+            <Card className="border-amber-300/20 p-4 sm:p-5">
+              <p className="mb-3 text-xs leading-6 text-slate-300">Technical error? Use Delete / Release Task, not Reject permanently. The task itself and this work history are retained; the same worker can be assigned again unless permanently rejected.</p>
+              <ReleaseTaskDialog assignmentId={assignment.id} updatedAt={assignmentVersion.updated_at} taskId={task.id} submissionId={submission.id} workerLabel={worker.name || worker.email} />
             </Card>
           )}
         </div>

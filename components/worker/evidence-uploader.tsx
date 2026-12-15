@@ -41,12 +41,15 @@ export function EvidenceUploader({ files, onChange, disabled = false, hint }: {
   const [progress, setProgress] = useState<{ name: string; percent: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
 
   async function handle(list: FileList | null) {
-    if (!list?.length || disabled) return;
+    if (!list?.length || disabledRef.current) return;
     setError(null);
     const accepted: EvidenceFile[] = [];
     for (const file of Array.from(list).slice(0, 6)) {
+      if (disabledRef.current) break;
       if (files.length + accepted.length >= 8) { setError("Up to 8 supporting files can be attached."); break; }
       if (file.size > 100 * 1024 * 1024) { setError(`${file.name} is larger than 100 MB.`); continue; }
       try {
@@ -58,7 +61,7 @@ export function EvidenceUploader({ files, onChange, disabled = false, hint }: {
       }
     }
     setProgress(null);
-    if (accepted.length) onChange([...files, ...accepted]);
+    if (accepted.length && !disabledRef.current) onChange([...files, ...accepted]);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -96,7 +99,7 @@ export function EvidenceUploader({ files, onChange, disabled = false, hint }: {
               </div>
               <div className="flex items-center gap-3">
                 <span aria-hidden="true" className="text-[10px] font-semibold text-[#8bf1e2]">✓</span>
-                <button type="button" onClick={() => onChange(files.filter((item) => item.path !== file.path))} disabled={disabled} className="text-[11px] text-slate-500 hover:text-rose-300 disabled:opacity-30">Remove</button>
+                <button type="button" onClick={() => { if (!disabledRef.current) onChange(files.filter((item) => item.path !== file.path)); }} disabled={disabled} className="text-[11px] text-slate-500 hover:text-rose-300 disabled:opacity-30">Remove</button>
               </div>
             </li>
           ))}
