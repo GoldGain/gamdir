@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/app/dashboard/actions";
 
-type IconName = "overview" | "verify" | "users" | "tasks" | "review" | "payouts" | "analytics" | "audit" | "audio" | "mic" | "settings";
+type IconName = "overview" | "verify" | "users" | "tasks" | "review" | "payouts" | "analytics" | "audit" | "audio" | "mic" | "settings" | "email";
 
 type NavItem = { href: string; label: string; icon: IconName; badge?: number; exact?: boolean };
 
@@ -23,6 +23,7 @@ function Icon({ name }: { name: IconName }) {
   if (name === "audio") return <svg {...common}><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" /></svg>;
   if (name === "mic") return <svg {...common}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" /></svg>;
   if (name === "settings") return <svg {...common}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></svg>;
+  if (name === "email") return <svg {...common}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>;
   return <svg {...common}><path d="M4 4h16v16H4z" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>;
 }
 
@@ -39,6 +40,7 @@ const titles: Record<string, string> = {
   "/admin/analytics": "Analytics",
   "/admin/audit": "Audit Log",
   "/admin/settings": "Global Settings",
+  "/admin/email": "Email Center",
 };
 
 function Brand() {
@@ -63,6 +65,7 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
       { href: "/admin/interviews", label: "Voice Interviews", icon: "mic", badge: badges.interviews },
       { href: "/admin/users", label: "User Management", icon: "users" },
       { href: "/admin/settings", label: "Global Settings", icon: "settings" },
+      { href: "/admin/email", label: "Email Center", icon: "email" },
     ] },
     { label: "Work", items: [
       { href: "/admin/tasks", label: "Task Library", icon: "tasks", badge: badges.assignments },

@@ -3,7 +3,7 @@ import "server-only";
 import { adminDb } from "@/lib/db";
 import { SITE_URL } from "@/lib/site";
 
-export type GamdirEmailKind = "task_assigned" | "task_reminder" | "account_banned" | "document_approved" | "document_rejected" | "tier_promoted";
+export type GamdirEmailKind = "task_assigned" | "task_reminder" | "account_banned" | "document_approved" | "document_rejected" | "tier_promoted" | "task_rejected" | "withdrawal_approved" | "custom_message";
 export type GamdirEmailDelivery = "sent" | "failed" | "skipped";
 
 const FROM = "Gamdir <noreply@gamdir.com>";
@@ -29,6 +29,16 @@ function paragraph(value: string) {
 }
 
 export type RenderedEmail = { subject: string; html: string; text: string };
+
+export function renderEditableEmail(subject: string, text: string): RenderedEmail {
+  const safeSubject = subject.trim().slice(0, 200);
+  const safeText = text.trim().slice(0, 20_000);
+  return {
+    subject: safeSubject,
+    text: safeText,
+    html: shell(safeSubject, safeText.split(/\n{2,}/).map(paragraph).join("")),
+  };
+}
 
 export function renderTaskAssignedEmail(input: { workerName: string | null; taskTitle: string; dueDate?: string | null }): RenderedEmail {
   const greeting = input.workerName ? `Hello ${input.workerName},` : "Hello,";
@@ -134,6 +144,9 @@ export function renderEmailForKind(kind: GamdirEmailKind, input: { workerName?: 
   if (kind === "document_approved") return renderDocumentApprovedEmail({ workerName: input.workerName ?? null });
   if (kind === "document_rejected") return renderDocumentRejectedEmail({ reason: input.reason ?? "Your submitted documents require correction." });
   if (kind === "tier_promoted") return renderTierPromotionEmail({ workerName: input.workerName ?? null, tier: input.tier ?? 2 });
+  if (kind === "task_rejected") return renderEditableEmail("Task Rejected Permanently", `Dear ${input.workerName ?? "Contributor"},\n\nYour task was rejected permanently. You cannot retry this task or submit it again.\n\nGamdir Operations Team.`);
+  if (kind === "withdrawal_approved") return renderEditableEmail("Withdrawal Approved", `Dear ${input.workerName ?? "Contributor"},\n\nYour withdrawal request has been approved and is being processed. Processing can take up to 72 hours.\n\nGamdir Operations Team.`);
+  if (kind === "custom_message") return renderEditableEmail("Message from Gamdir", `Dear ${input.workerName ?? "Contributor"},\n\n`);
   return renderAccountBannedEmail();
 }
 

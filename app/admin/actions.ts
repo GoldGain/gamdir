@@ -6,7 +6,7 @@ import { currentUserId } from "@/lib/session";
 import { decryptPayoutDetails } from "@/lib/payout-crypto";
 import { dueDateToIso } from "@/lib/task-assignment";
 import { isTaskControlId, taskControlInput } from "@/app/admin/tasks/task-control-policy";
-import { renderAccountBannedEmail, renderDocumentApprovedEmail, renderDocumentRejectedEmail, renderFraudCertificateBanEmail, renderTierPromotionEmail, sendGamdirEmail, type GamdirEmailDelivery } from "@/lib/email";
+import { renderAccountBannedEmail, renderDocumentApprovedEmail, renderDocumentRejectedEmail, renderEditableEmail, renderFraudCertificateBanEmail, renderTierPromotionEmail, sendGamdirEmail, type GamdirEmailDelivery, type GamdirEmailKind } from "@/lib/email";
 
 const DOCS = "/admin/verification";
 const USERS = "/admin/users";
@@ -206,6 +206,31 @@ export async function promoteWorkerTier(formData: FormData) {
   const contact = await accountContact(userId);
   const delivery = contact.email ? await sendGamdirEmail({ to: contact.email, userId, kind: "tier_promoted", rendered: renderTierPromotionEmail({ workerName: contact.displayName, tier: targetTier }) }) : "skipped";
   redirect(`${USERS}?updated=tier${mailParam(delivery as GamdirEmailDelivery)}#users`);
+}
+
+const EMAIL_CENTER_KINDS: Record<string, GamdirEmailKind> = {
+  tier_2: "tier_promoted",
+  tier_3: "tier_promoted",
+  task_rejected: "task_rejected",
+  withdrawal_approved: "withdrawal_approved",
+  account_banned: "account_banned",
+  custom: "custom_message",
+};
+
+export async function sendEmailCenterMessage(formData: FormData) {
+  await adminIdentity();
+  const userId = clean(formData, "user_id", 80);
+  const template = clean(formData, "template", 40);
+  const subject = clean(formData, "subject", 200);
+  const body = String(formData.get("body") ?? "").trim().replace(/\u0000/g, "").slice(0, 20_000);
+  const kind = EMAIL_CENTER_KINDS[template];
+  if (!userId || !kind || !subject || !body) redirect(`/admin/email?error=invalid#composer`);
+
+  const contact = await accountContact(userId);
+  if (!contact.email) redirect(`/admin/email?error=recipient#composer`);
+  const rendered = renderEditableEmail(subject, body);
+  const delivery = await sendGamdirEmail({ to: contact.email, userId, kind, rendered });
+  redirect(`/admin/email?updated=${delivery}#composer`);
 }
 
 export async function banAndNotifyInvalidCertificate(formData: FormData) {
