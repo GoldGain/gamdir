@@ -3,6 +3,7 @@
 import { Room, RoomEvent, Track } from "livekit-client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FINAL_COMPLETION_MESSAGE, FINAL_QUESTION_PROMPT, formatClock, type InterviewAnswer, type InterviewQuestion } from "@/lib/interview-policy";
+import { startSpeechPlayback } from "@/lib/interview-speech";
 
 type Phase = "idle" | "connecting" | "speaking" | "ready" | "recording" | "processing" | "feedback" | "complete" | "error";
 
@@ -97,7 +98,10 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const [overall, setOverall] = useState<{ score: number | null; recommendation: string | null } | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [voiceOn, setVoiceOn] = useState(true);
+  const [audioEnabled, setAudioEnabled] = useState(false);
+  const [audioUnlocking, setAudioUnlocking] = useState(false);
+  const [audioError, setAudioError] = useState("");
+  const [audioNeedsRetry, setAudioNeedsRetry] = useState(false);
   const [micDenied, setMicDenied] = useState(false);
   const [finale, setFinale] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -117,13 +121,12 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const mountedRef = useRef(true);
   const barRefs = useRef<(HTMLDivElement | null)[]>([]);
   const speechSeqRef = useRef(0);
-  const voiceOnRef = useRef(true);
   const questionRef = useRef<InterviewQuestion | null>(question);
   const indexRef = useRef(questionIndex);
   const finaleRef = useRef(false);
   const speakRef = useRef<(text: string, onDone: () => void) => void>(() => undefined);
+  const speechRetryRef = useRef<{ text: string; onDone: () => void } | null>(null);
 
-  useEffect(() => { voiceOnRef.current = voiceOn; }, [voiceOn]);
   useEffect(() => { questionRef.current = question; }, [question]);
   useEffect(() => { indexRef.current = questionIndex; }, [questionIndex]);
   useEffect(() => { finaleRef.current = finale; }, [finale]);
@@ -206,26 +209,31 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       dynacast: false,
       audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    roomRef.current = room;
     room.on(RoomEvent.Disconnected, () => {
       if (phaseRef.current !== "complete" && phaseRef.current !== "idle") {
         setMessage("The voice room disconnected. Your answers already saved are safe; reconnect to continue.");
       }
     });
-    await room.connect(credentials.url, credentials.token);
-    await room.localParticipant.setMicrophoneEnabled(true);
-    const track = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack;
-    if (!track) throw new Error("Your microphone track is not available. Check microphone permissions and retry.");
-    const stream = new MediaStream([track]);
-    const context = new AudioContext();
-    await context.resume();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 512;
-    context.createMediaStreamSource(stream).connect(analyser);
-    roomRef.current = room;
-    streamRef.current = stream;
-    audioContextRef.current = context;
-    analyserRef.current = analyser;
-    setMicDenied(false);
+    try {
+      await room.connect(credentials.url, credentials.token);
+      await room.localParticipant.setMicrophoneEnabled(true);
+      const track = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack;
+      if (!track) throw new Error("Your microphone track is not available. Check microphone permissions and retry.");
+      const stream = new MediaStream([track]);
+      streamRef.current = stream;
+      const context = new AudioContext();
+      audioContextRef.current = context;
+      await context.resume();
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      context.createMediaStreamSource(stream).connect(analyser);
+      analyserRef.current = analyser;
+      setMicDenied(false);
+    } catch (error) {
+      disconnect();
+      throw error;
+    }
   }, [disconnect]);
 
   const uploadFinalQuestion = useCallback(async (blob: Blob, durationMs: number) => {
@@ -391,9 +399,43 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     }, 100);
   }, [maxSeconds, setPhaseSafe, stopRecording, stopVisualizer, uploadAnswer, uploadFinalQuestion, visualizer]);
 
+  const enableAudio = useCallback(() => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      setAudioError("This browser does not provide speech playback. Try the latest Safari, Chrome, or Edge on a device with audio enabled.");
+      return;
+    }
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    // Calling speak directly in this tap primes speech playback before any
+    // network or microphone permission awaits can consume transient activation.
+    const utterance = new SpeechSynthesisUtterance("Audio check. The interviewer will speak each question aloud.");
+    utterance.lang = "en-US";
+    utterance.rate = 0.98;
+    utterance.volume = 1;
+    const voice = pickEnglishVoice();
+    if (voice) utterance.voice = voice;
+    setAudioUnlocking(true);
+    setAudioError("");
+    void startSpeechPlayback(synth, utterance, utterance.text.length).then((result) => {
+      setAudioUnlocking(false);
+      if (result === "ended") {
+        setAudioEnabled(true);
+        setAudioNeedsRetry(false);
+        setAudioError("");
+      } else {
+        setAudioEnabled(false);
+        setAudioError("Audio did not start. Check your device volume and browser audio permission, then tap to enable audio again.");
+      }
+    });
+  }, []);
+
   const speak = useCallback((text: string, onDone: () => void) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window) || !voiceOnRef.current) {
-      onDone();
+    if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      setAudioEnabled(false);
+      setAudioNeedsRetry(true);
+      setAudioError("The interviewer audio is unavailable in this browser. The microphone will not start until audio playback works.");
+      setMessage("Audio unavailable. Replay the question after enabling audio.");
+      setPhaseSafe("error");
       return;
     }
     const seq = speechSeqRef.current + 1;
@@ -401,11 +443,24 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     const synth = window.speechSynthesis;
     synth.cancel();
     let finished = false;
+    const fail = () => {
+      if (finished || seq !== speechSeqRef.current) return;
+      finished = true;
+      setAudioEnabled(false);
+      setAudioNeedsRetry(true);
+      setAudioError("I could not play the interviewer question. Tap “Enable audio and replay” to hear it before recording starts.");
+      setMessage("Audio did not play. Your microphone has not started.");
+      setPhaseSafe("error");
+    };
     const finish = () => {
       if (finished || seq !== speechSeqRef.current) return;
       finished = true;
+      speechRetryRef.current = null;
+      setAudioNeedsRetry(false);
+      setAudioError("");
       onDone();
     };
+    speechRetryRef.current = { text, onDone };
     const utterance = new SpeechSynthesisUtterance(text);
     const voice = pickEnglishVoice();
     if (voice) utterance.voice = voice;
@@ -413,12 +468,12 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     utterance.rate = 0.98;
     utterance.pitch = 1;
     utterance.volume = 1;
-    utterance.onend = finish;
-    utterance.onerror = finish;
-    synth.speak(utterance);
-    // Safari occasionally drops onend when the tab loses focus.
-    window.setTimeout(finish, Math.min(30_000, 3_000 + text.length * 90));
-  }, []);
+    void startSpeechPlayback(synth, utterance, text.length).then((result) => {
+      if (seq !== speechSeqRef.current) return;
+      if (result === "ended") finish();
+      else fail();
+    });
+  }, [setPhaseSafe]);
   useEffect(() => { speakRef.current = speak; }, [speak]);
 
   const askQuestion = useCallback((next: InterviewQuestion, index: number) => {
@@ -452,6 +507,10 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   }, [askQuestion, connectRoom, totalQuestions]);
 
   const handleStart = useCallback(async () => {
+    if (!audioEnabled) {
+      setAudioError("Tap “Enable audio” and listen to the short audio check before starting the interview.");
+      return;
+    }
     setError("");
     setMicDenied(false);
     setPhaseSafe("connecting");
@@ -471,7 +530,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       setMessage("");
       disconnect();
     }
-  }, [beginWithSession, disconnect, setPhaseSafe]);
+  }, [audioEnabled, beginWithSession, disconnect, setPhaseSafe]);
 
   const handleTryAgain = useCallback(() => {
     sessionRef.current = null;
@@ -493,6 +552,10 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
 
   const handleResume = useCallback(async () => {
     if (!resume) return;
+    if (!audioEnabled) {
+      setAudioError("Tap “Enable audio” and listen to the short audio check before resuming the interview.");
+      return;
+    }
     setError("");
     setPhaseSafe("connecting");
     setMessage("Reconnecting to your interview room…");
@@ -506,7 +569,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       setPhaseSafe("error");
       disconnect();
     }
-  }, [beginWithSession, disconnect, resume, setPhaseSafe]);
+  }, [audioEnabled, beginWithSession, disconnect, resume, setPhaseSafe]);
 
   const reconnectSession = useCallback(async (active: Session) => {
     setPhaseSafe("connecting");
@@ -539,26 +602,28 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     }
   }, [disconnect, handleStart, phase, reconnectSession, setPhaseSafe, startRecording, uploadAnswer]);
 
-  const toggleVoice = useCallback(() => {
-    const next = !voiceOnRef.current;
-    voiceOnRef.current = next;
-    setVoiceOn(next);
-    if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
-      speechSeqRef.current += 1;
-      window.speechSynthesis.cancel();
-      if (phaseRef.current === "speaking") startRecording();
-    }
-  }, [startRecording]);
-
   const replayQuestion = useCallback(() => {
-    if (!question || !["speaking", "ready"].includes(phaseRef.current)) return;
+    if (!question || !["speaking", "ready", "error"].includes(phaseRef.current)) return;
     if (feedbackTimerRef.current !== null) { window.clearTimeout(feedbackTimerRef.current); feedbackTimerRef.current = null; }
     setPhaseSafe("speaking");
+    setAudioError("");
     setMessage(`Question ${indexRef.current + 1} of ${totalQuestions}. Listen, then answer naturally.`);
     speak(question.text, () => {
       if (phaseRef.current === "speaking") startRecording();
     });
   }, [question, setPhaseSafe, speak, startRecording, totalQuestions]);
+
+  const retryAudioPlayback = useCallback(() => {
+    const retry = speechRetryRef.current;
+    if (!retry) {
+      replayQuestion();
+      return;
+    }
+    setPhaseSafe("speaking");
+    setAudioError("");
+    setMessage("Listen to the interviewer. Recording will begin only after audio finishes.");
+    speak(retry.text, retry.onDone);
+  }, [replayQuestion, setPhaseSafe, speak]);
 
   const remaining = Math.max(0, maxSeconds - elapsedMs / 1000);
   const progress = Math.min(1, elapsedMs / (maxSeconds * 1000));
@@ -614,13 +679,19 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                 ))}
               </dl>
               <div className="mt-8 flex flex-wrap items-center gap-4">
-                <button type="button" onClick={() => void (resume ? handleResume() : handleStart())} className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full bg-gradient-to-r from-[#8dfff0] to-[#2ee6c8] px-7 py-4 text-sm font-semibold text-[#04211d] transition hover:shadow-[0_0_40px_rgba(46,230,200,.45)]">
-                  <MicIcon className="h-5 w-5" />
-                  {resume ? "Resume interview" : "Start interview"}
-                  <span aria-hidden="true" className="transition group-hover:translate-x-0.5">→</span>
-                </button>
-                <p className="max-w-xs text-[11px] leading-5 text-slate-500">Microphone access is required. Allow it when your browser asks.</p>
+                {!audioEnabled ? <button type="button" onClick={enableAudio} disabled={audioUnlocking} className="inline-flex items-center gap-3 rounded-full border border-[#8dfff0]/40 bg-[#2ee6c8]/[.08] px-6 py-4 text-sm font-semibold text-[#b9f7ec] transition hover:bg-[#2ee6c8]/[.15] disabled:opacity-60">
+                  {audioUnlocking ? "Checking audio…" : "Tap to enable audio"}
+                </button> : <>
+                  <button type="button" onClick={() => void (resume ? handleResume() : handleStart())} className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full bg-gradient-to-r from-[#8dfff0] to-[#2ee6c8] px-7 py-4 text-sm font-semibold text-[#04211d] transition hover:shadow-[0_0_40px_rgba(46,230,200,.45)]">
+                    <MicIcon className="h-5 w-5" />
+                    {resume ? "Resume interview" : "Start interview"}
+                    <span aria-hidden="true" className="transition group-hover:translate-x-0.5">→</span>
+                  </button>
+                  <p role="status" className="max-w-xs text-[11px] leading-5 text-[#9dfff2]">Audio is enabled. The first question will play before microphone recording starts.</p>
+                </>}
               </div>
+              {audioError && <p role="alert" className="mt-3 rounded-lg border border-rose-300/20 bg-rose-400/[.06] px-3 py-2 text-xs leading-5 text-rose-100">{audioError}</p>}
+              <p className="mt-3 max-w-xl text-[11px] leading-5 text-slate-500">Microphone access is required. Allow it when your browser asks. If audio does not play, the interview will wait so you can enable or replay it before answering.</p>
               <p className="mt-6 max-w-xl border-t border-white/[.07] pt-4 text-[10px] leading-5 text-slate-500">
                 By starting, you consent to this interview being recorded and transcribed for onboarding review. Recordings are private to authorised Gamdir reviewers and are never published.
               </p>
@@ -733,10 +804,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
               <p className="font-mono text-[9px] uppercase tracking-[.2em] text-[#7edfcf]">Live interview · Attempt {session?.attemptNumber ?? resume?.attemptNumber ?? 1}</p>
               <p className="mt-1 text-xs text-slate-400">{finale ? "Final platform question" : `Question ${Math.min(questionIndex + 1, totalQuestions)} of ${totalQuestions}`}</p>
             </div>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={toggleVoice} aria-pressed={voiceOn} className={`rounded-full border px-3 py-1.5 text-[10px] font-medium transition ${voiceOn ? "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.07] text-[#9dfff2]" : "border-white/10 text-slate-500"}`}>Interviewer voice {voiceOn ? "on" : "off"}</button>
-              <span className="flex items-center gap-1.5 rounded-full border border-[#2ee6c8]/20 bg-[#2ee6c8]/[.05] px-3 py-1.5 text-[10px] text-[#8de7d9]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Secure private room</span>
-            </div>
+            <span className="flex items-center gap-1.5 rounded-full border border-[#2ee6c8]/20 bg-[#2ee6c8]/[.05] px-3 py-1.5 text-[10px] text-[#8de7d9]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Secure private room</span>
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-2">{progressDots}</div>
@@ -769,6 +837,8 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                     </button>
                   ) : phase === "ready" ? (
                     <button type="button" onClick={startRecording} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]"><MicIcon className="h-4 w-4" /> Start answer</button>
+                  ) : phase === "error" && audioNeedsRetry ? (
+                    <button type="button" onClick={retryAudioPlayback} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Tap to enable audio and replay</button>
                   ) : phase === "error" && !finale ? (
                     <button type="button" onClick={handleRetry} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Try again</button>
                   ) : (
@@ -779,6 +849,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                   )}
                   <p role="status" aria-live="polite" className="text-[11px] leading-5 text-slate-400">{message}</p>
                 </div>
+                {audioError && <p role="alert" className="mt-3 rounded-lg border border-rose-300/20 bg-rose-400/[.06] px-3 py-2 text-xs leading-5 text-rose-100">{audioError}</p>}
                 {error && <p role="alert" className="mt-3 rounded-lg border border-rose-300/20 bg-rose-400/[.06] px-3 py-2 text-xs leading-5 text-rose-100">{error}{micDenied ? " If you blocked the microphone, open the site settings in your browser, allow the microphone, then reload." : ""}</p>}
               </div>
             </div>

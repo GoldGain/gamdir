@@ -156,6 +156,23 @@ test("public and worker-facing interview UI contains no vendor names", () => {
   assert.match(source("app/dashboard/interview/page.tsx"), /Voice interviews are processed by our AI interviewer and scored automatically\./);
 });
 
+test("interview speech requires an explicit audio tap and cannot advance to recording after playback fails", () => {
+  const studio = source("components/interview/interview-studio.tsx");
+  assert.match(studio, /Tap to enable audio/);
+  assert.match(studio, /Audio is enabled\. The first question will play before microphone recording starts\./);
+  assert.match(studio, /startSpeechPlayback\(synth, utterance, text\.length\)\.then\(\(result\) =>/);
+  assert.match(studio, /if \(result === "ended"\) finish\(\);\s*else fail\(\);/);
+  assert.doesNotMatch(studio, /voiceOnRef|toggleVoice/);
+  assert.match(studio, /Your microphone has not started/);
+  assert.match(studio, /Tap to enable audio and replay/);
+  assert.match(studio, /speechRetryRef\.current = \{ text, onDone \}/);
+  assert.match(studio, /speechRetryRef\.current = null/);
+  assert.match(studio, /setMicrophoneEnabled\(true\)/);
+  assert.match(studio, /new MediaRecorder\(streamRef\.current/);
+  assert.match(studio, /roomRef\.current = room;\s*room\.on\(RoomEvent\.Disconnected/);
+  assert.match(studio, /catch \(error\) \{\s*disconnect\(\);\s*throw error;/);
+});
+
 const overhaulMigration = source("supabase/migrations/202612130001_access_control_auto_interview_permanent_rejection.sql");
 
 test("interview migration auto-decides at 40/100 and enforces ten lifetime attempts", () => {

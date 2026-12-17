@@ -296,7 +296,8 @@ BEGIN
       'public.gamdir_interview_record_answer(uuid,uuid,integer,text,text,numeric,text,text,integer,text,boolean)',
       'public.gamdir_interview_complete_final(uuid,uuid,text,text,text,text)',
       'public.gamdir_interview_review(uuid,uuid,text,text)',
-      'public.gamdir_interview_review_queue(uuid,integer,integer)'
+      'public.gamdir_interview_review_queue(uuid,integer,integer)',
+      'public.gamdir_interview_review_queue_v2(uuid,integer,integer,text,boolean)'
     ] LOOP
       PERFORM pg_temp.ir_assert(NOT has_function_privilege(role_name,signature,'EXECUTE'), role_name || ' has no execute: ' || signature);
     END LOOP;
@@ -313,11 +314,13 @@ SELECT pg_temp.ir_expect_error('SELECT id FROM public.gamdir_interview_review_ev
 SELECT pg_temp.ir_expect_error('SELECT public.gamdir_voice_interview_is_approved(NULL)','42501','permission denied');
 SELECT pg_temp.ir_expect_error('SELECT public.gamdir_interview_review(NULL,NULL,''approved'',''A sufficiently long reason.'')','42501','permission denied');
 SELECT pg_temp.ir_expect_error('SELECT * FROM public.gamdir_interview_review_queue(NULL)','42501','permission denied');
+SELECT pg_temp.ir_expect_error('SELECT * FROM public.gamdir_interview_review_queue_v2(NULL,25,0,'''',true)','42501','permission denied');
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.ir_expect_error('SELECT id FROM public.gamdir_interview_review_events','42501','permission denied');
 SELECT pg_temp.ir_expect_error('SELECT public.gamdir_interview_review(NULL,NULL,''approved'',''A sufficiently long reason.'')','42501','permission denied');
 SELECT pg_temp.ir_expect_error('SELECT * FROM public.gamdir_interview_review_queue(NULL)','42501','permission denied');
+SELECT pg_temp.ir_expect_error('SELECT * FROM public.gamdir_interview_review_queue_v2(NULL,25,0,'''',true)','42501','permission denied');
 RESET ROLE;
 
 SET LOCAL ROLE service_role;
@@ -333,4 +336,47 @@ SELECT pg_temp.ir_assert(public.gamdir_voice_interview_is_approved(pg_temp.ir_id
 SELECT pg_temp.ir_assert((SELECT count(*) = 2 AND min(total_count) = 2 FROM public.gamdir_interview_review_queue(pg_temp.ir_id(1))), 'successful service decision removes the queue row and changes total_count');
 RESET ROLE;
 SELECT pg_temp.ir_assert((SELECT count(*) = 1 FROM public.gamdir_interview_review_events WHERE interview_id = pg_temp.ir_id(2402)), 'service definer review writes exactly one audit event');
+-- The new queue includes workers before their first interview, preserves
+-- decision safety, excludes both automatic and manual passes, and searches
+-- the latest available name and email case-insensitively.
+INSERT INTO public.gamdir_verifications(user_id, holder_name, submitted_at)
+VALUES(pg_temp.ir_id(34), 'No Attempt Ada', '2026-12-15 00:00:00+00');
+SELECT pg_temp.ir_seed(33,75,'pending_review',1,'2026-12-16 00:00:00+00');
+DO $$
+DECLARE no_attempt record; pending record; matching record;
+BEGIN
+  SELECT * INTO no_attempt FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'',true)
+    WHERE user_id = pg_temp.ir_id(34);
+  PERFORM pg_temp.ir_assert(no_attempt.user_id = pg_temp.ir_id(34) AND no_attempt.interview_id IS NULL
+    AND no_attempt.status = 'not_started' AND no_attempt.attempts_used = 0
+    AND no_attempt.attempt_number IS NULL AND no_attempt.overall_score IS NULL
+    AND no_attempt.queue_date IS NOT NULL AND NOT no_attempt.can_review,
+    'active worker with no interview appears as non-decisionable');
+  SELECT * INTO pending FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'',true)
+    WHERE user_id = pg_temp.ir_id(33);
+  PERFORM pg_temp.ir_assert(pending.status = 'pending_review' AND pending.overall_score = 75
+    AND pending.attempts_used = 1 AND pending.can_review, 'below-80 pending attempt remains actionable');
+  PERFORM pg_temp.ir_assert(NOT EXISTS(SELECT 1 FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'',true)
+      WHERE user_id IN (pg_temp.ir_id(3),pg_temp.ir_id(4),pg_temp.ir_id(8),pg_temp.ir_id(15),pg_temp.ir_id(16),pg_temp.ir_id(24))),
+    'natural and manual passes never appear');
+  PERFORM pg_temp.ir_assert(EXISTS(SELECT 1 FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'',true)
+      WHERE user_id = pg_temp.ir_id(5)), 'reviewed failed attempt remains visible until an interview pass');
+  SELECT * INTO matching FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'nO aTtEmPt aDa',true);
+  PERFORM pg_temp.ir_assert(matching.user_id = pg_temp.ir_id(34) AND matching.total_count = 1,
+    'name search is case-insensitive and returns the filtered count');
+  SELECT * INTO matching FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'WORKER-34@FIXTURE.INVALID',true);
+  PERFORM pg_temp.ir_assert(matching.user_id = pg_temp.ir_id(34) AND matching.total_count = 1,
+    'email search is case-insensitive');
+  PERFORM pg_temp.ir_assert(NOT EXISTS(SELECT 1 FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'',false)
+      WHERE user_id = pg_temp.ir_id(34)),
+    'transcript-review scope excludes non-reviewable no-attempt accounts');
+  PERFORM pg_temp.ir_assert(NOT EXISTS(SELECT 1 FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'',true) q
+      WHERE public.gamdir_voice_interview_is_approved(q.user_id)),
+    'no verified-passed account can leak into the all-unpassed queue');
+END;
+$$;
+SET LOCAL ROLE service_role;
+SELECT pg_temp.ir_assert(EXISTS(SELECT 1 FROM public.gamdir_interview_review_queue_v2(pg_temp.ir_id(1),100,0,'',true)
+  WHERE user_id = pg_temp.ir_id(34)), 'service role can invoke the new queue RPC');
+RESET ROLE;
 SELECT 'INTERVIEW_REVIEW_SQL_ASSERTIONS_OK';

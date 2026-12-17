@@ -35,17 +35,18 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
   const db = adminDb();
 
   const [queue, decided, approvedCount] = await Promise.all([
-    getInterviewReviewQueue(userId, page),
+    getInterviewReviewQueue(userId, page, INTERVIEW_REVIEW_PAGE_SIZE, "", false),
     db.from("gamdir_voice_interviews").select(COLUMNS).in("status", ["approved", "rejected", "expired"]).order("reviewed_at", { ascending: false, nullsFirst: false }).limit(15),
     db.from("gamdir_voice_interviews").select("id", { count: "exact", head: true }).eq("status", "approved"),
   ]);
-  const pending = !queue.error && queue.rows.length
-    ? await db.from("gamdir_voice_interviews").select(COLUMNS).in("id", queue.rows.map((row) => row.interview_id)).limit(INTERVIEW_REVIEW_PAGE_SIZE)
+  const reviewableRows = queue.rows.filter((row) => row.can_review && row.interview_id);
+  const pending = !queue.error && reviewableRows.length
+    ? await db.from("gamdir_voice_interviews").select(COLUMNS).in("id", reviewableRows.map((row) => row.interview_id!)).limit(INTERVIEW_REVIEW_PAGE_SIZE)
     : { data: [], error: null };
   const details = new Map((pending.data ?? []).map((row) => [String(row.id), normalizeInterview(row as Record<string, unknown>)]));
-  const queueRows = new Map(queue.rows.map((row) => [row.interview_id, row]));
-  const pendingRecords = queue.rows.flatMap((row) => {
-    const interview = details.get(row.interview_id);
+  const queueRows = new Map(reviewableRows.map((row) => [row.interview_id!, row]));
+  const pendingRecords = reviewableRows.flatMap((row) => {
+    const interview = details.get(row.interview_id!);
     return interview ? [interview] : [];
   });
   const decidedRecords = (decided.data ?? []).map((row) => normalizeInterview(row as Record<string, unknown>));
@@ -68,8 +69,8 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
     if (worker.email) emails.set(worker.user_id, worker.email);
   }
   const displayName = (workerId: string) => names.get(workerId) ?? emails.get(workerId) ?? `User ${workerId.slice(0, 8)}`;
-  const inconsistentDetails = queue.rows.some((row) => {
-    const interview = details.get(row.interview_id);
+  const inconsistentDetails = reviewableRows.some((row) => {
+    const interview = details.get(row.interview_id!);
     return !interview || interview.user_id !== row.user_id || interview.status !== row.status ||
       interview.attempt_number !== row.attempt_number || interview.overall_score !== row.overall_score;
   });
@@ -89,7 +90,7 @@ export default async function VoiceInterviewsPage({ searchParams }: { searchPara
     {unavailable && <ErrorBanner>Some interview or eligibility data could not be loaded or changed while loading. All decisions are disabled. Refresh until the queue, transcript and scores load reliably.</ErrorBanner>}
 
     <section aria-label="Voice interview metrics" className="grid gap-3 sm:grid-cols-3">
-      <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Eligible for manual review</p><p className="mt-2 font-mono text-2xl text-white">{queue.error ? "—" : queue.total}</p><p className="mt-2 text-[11px] text-slate-500">Latest eligible attempt only; approved workers excluded</p></Card>
+      <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Eligible for manual review</p><p className="mt-2 font-mono text-2xl text-white">{queue.error ? "—" : queue.total}</p><p className="mt-2 text-[11px] text-slate-500">Latest completed reviewable attempt only; approved workers excluded</p></Card>
       <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Approved all-time</p><p className="mt-2 font-mono text-2xl text-white">{approvedCount.error ? "—" : approvedCount.count ?? 0}</p><p className="mt-2 text-[11px] text-slate-500">Interview approval unlocks document upload</p></Card>
       <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Automatic passing score</p><p className="mt-2 font-mono text-2xl text-white">80<span className="text-sm text-slate-500">/100</span></p><p className="mt-2 text-[11px] text-slate-500">Five scored spoken questions</p></Card>
     </section>

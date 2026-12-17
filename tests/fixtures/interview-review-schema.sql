@@ -25,7 +25,8 @@ CREATE TABLE storage.objects (
 INSERT INTO storage.buckets(id, public) VALUES ('gamdir-qualification-documents', false), ('wrong-public-bucket', true);
 CREATE TABLE public.gamdir_accounts (
   id uuid PRIMARY KEY, email text, status text NOT NULL DEFAULT 'active',
-  email_verified_at timestamptz DEFAULT clock_timestamp()
+  email_verified_at timestamptz DEFAULT clock_timestamp(),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE TABLE public.gamdir_profiles (
   id uuid PRIMARY KEY REFERENCES public.gamdir_accounts(id), role text NOT NULL DEFAULT 'worker',

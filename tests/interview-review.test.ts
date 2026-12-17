@@ -37,6 +37,25 @@ test("interview recommendation rejects non-finite/out-of-range scores and never 
   assert.equal(overallInterviewScore([80, 80, 80, 80, 80]), 80);
 });
 
+test("interview review queue includes unattempted workers, excludes passed accounts, and searches by name or email", () => {
+  const migration = source("supabase/migrations/202612170002_interview_review_unpassed_search.sql");
+  const page = source("app/admin/interview-review/page.tsx");
+  const queue = source("lib/interview-review.ts");
+  assert.match(migration, /LEFT JOIN latest ON latest\.user_id = a\.id/);
+  assert.match(migration, /latest\.status IS DISTINCT FROM 'approved'/);
+  assert.match(migration, /NOT public\.gamdir_voice_interview_is_approved\(a\.id\)/);
+  assert.match(migration, /coalesce\(e\.latest_status, 'not_started'\)/);
+  assert.match(migration, /coalesce\(e\.completed_at, e\.attempt_created_at, e\.account_created_at\)/);
+  assert.match(migration, /coalesce\(w\.email, ''\) ILIKE v_pattern/);
+  assert.match(migration, /coalesce\(w\.worker_name, ''\) ILIKE v_pattern/);
+  assert.match(page, /name="q" type="search"/);
+  assert.match(page, /worker\.status === "not_started"/);
+  assert.match(page, /worker\.can_review && worker\.interview_id/);
+  assert.match(queue, /gamdir_interview_review_queue_v2/);
+  assert.match(queue, /queue_date: string/);
+  assert.match(queue, /p_search: query/);
+});
+
 // Requires psql and an EMPTY DISPOSABLE PostgreSQL database. The connecting
 // role must be able to CREATE ROLE (only if fixture roles are absent), SET ROLE,
 // and create tables/functions. This never connects to Supabase implicitly.
@@ -57,6 +76,7 @@ test("PostgreSQL: interview threshold, administrator review, documents, audit, q
     rpcWithGrants("supabase/migrations/202612130001_access_control_auto_interview_permanent_rejection.sql", "gamdir_interview_start"),
     rpcWithGrants("supabase/migrations/202612120003_interview_first_order.sql", "submit_gamdir_verification_v2"),
     inTestTransaction("supabase/migrations/202612170001_interview_80_manual_review.sql"),
+    inTestTransaction("supabase/migrations/202612170002_interview_review_unpassed_search.sql"),
     source("tests/interview-review.regression.sql"),
     "ROLLBACK;",
     // This also proves the migration's COMMIT was not allowed to persist data.
