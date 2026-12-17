@@ -32,6 +32,7 @@ const titles: Record<string, string> = {
   "/admin/verification": "Verification Queue",
   "/admin/assessments": "Assessment Outcomes",
   "/admin/interviews": "Voice Interviews",
+  "/admin/interview-review": "Interview Review",
   "/admin/users": "User Management",
   "/admin/tasks": "Task Library",
   "/admin/review": "Task Review",
@@ -62,7 +63,8 @@ export function AdminShell({ email, badges, children }: { email: string | null; 
     { label: "Operations", items: [
       { href: "/admin", label: "Overview", icon: "overview", exact: true },
       { href: "/admin/verification", label: "Verification Queue", icon: "verify", badge: badges.documents },
-      { href: "/admin/interviews", label: "Voice Interviews", icon: "mic", badge: badges.interviews },
+      { href: "/admin/interview-review", label: "Interview Review", icon: "mic", badge: badges.interviews },
+      { href: "/admin/interviews", label: "Voice Interviews", icon: "mic" },
       { href: "/admin/users", label: "User Management", icon: "users" },
       { href: "/admin/settings", label: "Global Settings", icon: "settings" },
       { href: "/admin/email", label: "Email Center", icon: "email" },

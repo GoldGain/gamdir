@@ -73,6 +73,7 @@ export async function getLatestInterview(userId: string): Promise<{ record: Inte
     .select(COLUMNS)
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (error) return { record: null, error: true };

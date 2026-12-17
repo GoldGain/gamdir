@@ -100,7 +100,7 @@ function StatusPanel({ status, overallScore, recommendation, summary, rejectionR
               locked ? (
                 <span className="rounded-full border border-rose-300/30 bg-rose-400/[.07] px-5 py-2.5 text-xs font-medium text-rose-100">All {INTERVIEW_MAX_ATTEMPTS} attempts used — interview locked</span>
               ) : (
-                <span className="rounded-full border border-[#2ee6c8]/25 bg-[#2ee6c8]/[.06] px-5 py-2.5 text-xs font-medium text-[#8de7d9]">Try Again below ↓ · {attemptsRemaining} of {INTERVIEW_MAX_ATTEMPTS} attempts left</span>
+                <span className="rounded-full border border-[#2ee6c8]/25 bg-[#2ee6c8]/[.06] px-5 py-2.5 text-xs font-medium text-[#8de7d9]">New account attempt available below · {attemptsRemaining} of {INTERVIEW_MAX_ATTEMPTS} attempts left</span>
               )
             ) : (
               <Link href="/dashboard/interview" className="rounded-full bg-[#2ee6c8] px-5 py-2.5 text-xs font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Prepare a new interview</Link>
@@ -196,10 +196,10 @@ export default async function InterviewPage() {
 
   // A tenth attempt that is already open may still be finished; only a
   // completed set of ten attempts (or ten failures) locks the interview.
-  const attemptsLocked = activeStatus !== "in_progress" && (usage.failed >= INTERVIEW_MAX_ATTEMPTS || interviewAttemptsLocked(usage.used));
+  const attemptsLocked = activeStatus !== "in_progress" && activeStatus !== "pending_review" && (usage.failed >= INTERVIEW_MAX_ATTEMPTS || interviewAttemptsLocked(usage.used));
   const serviceReady = interviewInfrastructureReady() && transcriptionConfigured();
-  const activeStep = activeStatus === "pending_review" ? 1 : 0;
-  const headerTone = activeStatus === "pending_review" ? "Awaiting review" : activeStatus === "rejected" ? "Retake available" : activeStatus === "expired" ? "Expired" : resume ? "In progress" : "Interview required";
+  const activeStep = 0; // Pending interview review does not unlock the document step.
+  const headerTone = activeStatus === "pending_review" ? "Awaiting review" : activeStatus === "rejected" ? (attemptsLocked ? "Interview locked" : "Attempt rejected") : activeStatus === "expired" ? "Expired" : resume ? "In progress" : "Interview required";
 
   return (
     <main id="main-content" className="min-h-screen bg-[#060d16] text-white">
@@ -208,9 +208,9 @@ export default async function InterviewPage() {
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div>
             <Link href="/dashboard" className="text-xs text-slate-500 transition hover:text-white">← Contributor workspace</Link>
-            <p className="mt-6 flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[.2em] text-[#7edfcf]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Onboarding · Step {activeStatus === "pending_review" ? "1" : "1"} of 4 · {attemptsRemaining} of {INTERVIEW_MAX_ATTEMPTS} attempts left</p>
+            <p className="mt-6 flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[.2em] text-[#7edfcf]"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2ee6c8]" /> Onboarding · Step 1 of 4 · {attemptsRemaining} of {INTERVIEW_MAX_ATTEMPTS} attempts left</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-.045em] sm:text-[40px]">Your AI voice interview</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">This is the first step of onboarding. Complete a short spoken interview and our AI interviewer scores how you communicate and reason about quality. A score of 40/100 or higher completes this step and unlocks document upload; administrator approval is still required for your documents before tasks open. Below 40, you can try again, up to {INTERVIEW_MAX_ATTEMPTS} attempts in total.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-400">This is the first step of onboarding. Complete a short spoken interview and our AI interviewer scores how you communicate and reason about quality. A score of 80/100 (80%) or higher passes automatically and unlocks document upload. Lower scores stay pending administrator review, with documents locked until approval. A manual interview pass unlocks the same document step; both documents still need approval before tasks open. Your account allows up to {INTERVIEW_MAX_ATTEMPTS} attempts in total.</p>
           </div>
           <div className="flex flex-col items-end gap-3">
             <span className={`rounded-full border px-3.5 py-2 text-[11px] font-medium ${activeStatus === "pending_review" ? "border-amber-300/30 bg-amber-300/[.07] text-amber-100" : activeStatus === "rejected" ? "border-rose-300/30 bg-rose-400/[.07] text-rose-100" : "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.06] text-[#9dfff2]"}`}>{headerTone}</span>
@@ -259,7 +259,7 @@ export default async function InterviewPage() {
 
           {activeStatus === "pending_review" && (
             <div className="rounded-2xl border border-white/[.07] bg-[#0a1520] p-5 text-xs leading-6 text-slate-500">
-              You do not need to keep this page open. An administrator reviews the transcript, per-question scores and audio, then approves or rejects with a reason. Approval unlocks the marketplace immediately.
+              You do not need to keep this page open. Scores below 80/100 (80%) remain pending administrator review. An administrator reviews the transcript, per-question scores and available audio, then approves or rejects the attempt with a reason. Manual approval unlocks the same document upload step as an automatic pass, not the marketplace. Task access stays locked until both documents are approved.
             </div>
           )}
         </div>

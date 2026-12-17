@@ -1,7 +1,7 @@
 export const INTERVIEW_QUESTION_COUNT = 5;
 export const INTERVIEW_MAX_ANSWER_SECONDS = 45;
 export const INTERVIEW_MIN_ANSWER_SECONDS = 8;
-export const INTERVIEW_PASS_SCORE = 40;
+export const INTERVIEW_PASS_SCORE = 80;
 export const INTERVIEW_MAX_ATTEMPTS_PER_DAY = 5;
 export const INTERVIEW_MAX_ATTEMPTS = 10;
 export const INTERVIEW_STALE_AFTER_MS = 2 * 60 * 60 * 1000;
@@ -58,11 +58,12 @@ export function writtenAssessmentApproved(attempt: WrittenAttempt | null | undef
 export function overallInterviewScore(scores: number[]) {
   if (!scores.length) return 0;
   const total = scores.reduce((sum, score) => sum + (Number.isFinite(score) ? score : 0), 0);
-  return Math.round((total / scores.length) * 10) / 10;
+  // Match the database: a score below 80 must never round up into a pass.
+  return Math.floor((total / scores.length) * 10) / 10;
 }
 
 export function recommendationFor(score: number): "approve" | "reject" {
-  return score >= INTERVIEW_PASS_SCORE ? "approve" : "reject";
+  return Number.isFinite(score) && score >= INTERVIEW_PASS_SCORE && score <= 100 ? "approve" : "reject";
 }
 
 export function interviewAttemptsRemaining(attemptsUsed: number) {
@@ -148,10 +149,10 @@ export function statusCopy(status: InterviewStatus | null | undefined, rejection
     return { title: "Voice interview approved", detail: "Your interview is approved and document upload is unlocked. Continue with your Certificate and Resume for administrator review.", tone: "green" as const };
   }
   if (status === "pending_review") {
-    return { title: "Interview submitted", detail: "This legacy attempt is with the review team. Interviews scoring 40/100 or higher are normally approved automatically.", tone: "amber" as const };
+    return { title: "Pending interview review", detail: "Your interview is with the review team. The automatic pass mark is 80/100 (80%). Administrator approval is required before document upload unlocks.", tone: "amber" as const };
   }
   if (status === "rejected") {
-    return { title: "Interview not passed", detail: rejectionReason?.trim() || "The attempt did not meet the 40/100 pass mark. You can try again while attempts remain.", tone: "red" as const };
+    return { title: "Interview not passed", detail: rejectionReason?.trim() || "This attempt was rejected. The automatic pass mark is 80/100 (80%); only an administrator can approve a below-threshold interview.", tone: "red" as const };
   }
   if (status === "expired") {
     return { title: "Interview expired", detail: "The previous session timed out before it was submitted. Start a new interview when you are ready.", tone: "neutral" as const };

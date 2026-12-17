@@ -30,12 +30,12 @@ const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.
 const migration = source("supabase/migrations/202612120001_ai_voice_interview.sql");
 const finaleMigration = source("supabase/migrations/202612120005_interview_finale_audio_retention.sql");
 
-test("voice interview policy fixes five questions, a 45-second answer window and a 40/100 pass bar", () => {
+test("voice interview policy fixes five questions, a 45-second answer window and an 80/100 pass bar", () => {
   assert.equal(INTERVIEW_QUESTION_COUNT, 5);
   assert.equal(INTERVIEW_MAX_ANSWER_SECONDS, 45);
   assert.equal(answerWindowMs(), 45_000);
   assert.equal(minimumAnswerMs(), 8_000);
-  assert.equal(INTERVIEW_PASS_SCORE, 40);
+  assert.equal(INTERVIEW_PASS_SCORE, 80);
   assert.equal(INTERVIEW_MAX_AUDIO_BYTES, 15 * 1024 * 1024);
   assert.equal(canSubmitAnswer(4_000, true), false);
   assert.equal(canSubmitAnswer(10_000, false), false);
@@ -48,19 +48,19 @@ test("AI scores aggregate, recommend approval and map to readable bands", () => 
   assert.equal(overallInterviewScore([]), 0);
   assert.equal(overallInterviewScore([80, 75, 90, 65, 100]), 82);
   assert.equal(overallInterviewScore([70, Number.NaN]), 35);
-  assert.equal(recommendationFor(39.9), "reject");
-  assert.equal(recommendationFor(40), "approve");
+  assert.equal(recommendationFor(79.9), "reject");
+  assert.equal(recommendationFor(80), "approve");
   assert.equal(scoreBand(null).label, "Awaiting score");
   assert.equal(scoreBand(88).label, "Excellent");
-  assert.equal(scoreBand(42).label, "Meets the bar");
-  assert.equal(scoreBand(55).label, "Meets the bar");
+  assert.equal(scoreBand(42).label, "Below the bar");
+  assert.equal(scoreBand(55).label, "Needs review");
   assert.equal(scoreBand(20).label, "Below the bar");
   assert.equal(interviewApproved("approved"), true);
   assert.equal(interviewApproved("pending_review"), false);
   assert.equal(interviewApproved(null), false);
 });
 
-test("the interview auto-approves at 40 and locks after 10 lifetime attempts", () => {
+test("the interview auto-approves at 80 and locks after 10 lifetime attempts", () => {
   assert.equal(INTERVIEW_MAX_ATTEMPTS, 10);
   assert.equal(interviewAttemptsRemaining(0), 10);
   assert.equal(interviewAttemptsRemaining(3), 7);
@@ -91,7 +91,7 @@ test("abandoned interview tabs expire after two hours and status copy explains t
   assert.equal(interviewIsStale({ status: "in_progress", last_activity_at: "2026-12-12T10:30:00Z", started_at: "2026-12-12T10:00:00Z" }, now), false);
   assert.equal(interviewIsStale({ status: "in_progress", last_activity_at: "2026-12-12T09:30:00Z", started_at: "2026-12-12T09:00:00Z" }, now), true);
   assert.equal(interviewIsStale({ status: "pending_review", last_activity_at: "2026-01-01T00:00:00Z", started_at: "2026-01-01T00:00:00Z" }, now), false);
-  assert.match(statusCopy("pending_review").detail, /40\/100|automatically/i);
+  assert.match(statusCopy("pending_review").detail, /80\/100|administrator/i);
   assert.match(statusCopy("approved").detail, /document upload/i);
   assert.match(statusCopy("rejected", "Audio was unclear.").detail, /Audio was unclear/);
 });
@@ -177,7 +177,7 @@ test("final-question API surfaces the automatic result and attempt state", () =>
   assert.match(route, /locked: result\?\.locked === true/);
   assert.match(source("app/api/interview/start/route.ts"), /interview_attempts_exhausted/);
   const studio = source("components/interview/interview-studio.tsx");
-  assert.match(studio, /Try Again/);
+  assert.match(studio, /Pending administrator review/);
   assert.match(studio, /Continue to document upload/);
   assert.match(studio, /permanently locked/);
   assert.match(source("app/dashboard/interview/page.tsx"), /getInterviewAttemptUsage/);

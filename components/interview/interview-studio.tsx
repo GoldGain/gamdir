@@ -597,7 +597,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
             <div>
               <p className="flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[.22em] text-[#7edfcf]">
                 <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2ee6c8] opacity-70" /><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#2ee6c8]" /></span>
-                AI voice interview · Step 1 of 6
+                AI voice interview · Step 1 of 4
               </p>
               <h2 className="mt-5 text-[34px] font-semibold leading-[1.05] tracking-[-.05em] sm:text-[46px]">
                 Five questions.<br /><span className="bg-gradient-to-r from-[#9dfff2] via-[#5be0cd] to-[#8bbcff] bg-clip-text text-transparent">One real conversation.</span>
@@ -606,7 +606,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                 Meet our AI interviewer for a short spoken conversation, the first step of onboarding. It is not a trick: speak naturally, give real examples, and let us hear how you think about quality.
               </p>
               <dl className="mt-7 flex flex-wrap gap-2.5">
-                {[["5", "questions"], ["~5 min", "duration"], [`${attemptsRemaining}/10`, "attempts left"], ["40+", "auto-approve"]].map(([value, label]) => (
+                {[["5", "questions"], ["~5 min", "duration"], [`${attemptsRemaining}/10`, "attempts left"], ["80/100 (80%)", "automatic pass"]].map(([value, label]) => (
                   <div key={label} className="rounded-xl border border-white/10 bg-white/[.03] px-3.5 py-2">
                     <dt className="font-mono text-sm text-white">{value}</dt>
                     <dd className="mt-0.5 text-[9px] uppercase tracking-[.14em] text-slate-500">{label}</dd>
@@ -656,7 +656,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
           {[
             ["Speak naturally", "No scripts. Short, honest answers with a concrete example work best."],
             ["Find a quiet room", "Use headphones if you can and keep the tab in the foreground."],
-            ["Automatic result", "Scoring 40/100 or higher approves you instantly. Below 40, try again while attempts remain."],
+            ["Interview approval", "A score of 80/100 (80%) or higher passes automatically. Lower scores stay pending administrator review. Automatic or manual approval unlocks document upload."],
           ].map(([title, detail]) => (
             <div key={title} className="rounded-2xl border border-white/[.07] bg-[#0a1520] p-5">
               <p className="text-sm font-medium text-white">{title}</p>
@@ -671,34 +671,35 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   if (phase === "complete") {
     const passed = outcome?.status === "approved";
     const failed = outcome?.status === "rejected";
+    const pending = !passed && !failed;
     const score = outcome?.overallScore ?? overall?.score ?? null;
     const left = outcome?.attemptsRemaining ?? attemptsRemaining;
     const locked = outcome?.locked === true || left <= 0;
     return (
-      <section className={`gd-rise relative overflow-hidden rounded-[30px] border p-8 sm:p-12 ${failed ? "border-rose-300/25 bg-[#160a10]" : "border-[#2ee6c8]/20 bg-[#060d16]"}`}>
-        <div aria-hidden="true" className={`pointer-events-none absolute -top-40 left-1/3 h-[420px] w-[420px] rounded-full blur-[120px] ${failed ? "bg-rose-400/10" : "bg-[#2ee6c8]/15"}`} />
+      <section className={`gd-rise relative overflow-hidden rounded-[30px] border p-8 sm:p-12 ${failed ? "border-rose-300/25 bg-[#160a10]" : pending ? "border-amber-200/25 bg-[#14120b]" : "border-[#2ee6c8]/20 bg-[#060d16]"}`}>
+        <div aria-hidden="true" className={`pointer-events-none absolute -top-40 left-1/3 h-[420px] w-[420px] rounded-full blur-[120px] ${failed ? "bg-rose-400/10" : pending ? "bg-amber-200/10" : "bg-[#2ee6c8]/15"}`} />
         <div className="relative mx-auto max-w-2xl text-center">
-          <div className={`mx-auto grid h-20 w-20 place-items-center rounded-full border ${failed ? "border-rose-300/40 bg-rose-400/10 text-rose-200" : "border-[#2ee6c8]/40 bg-[#2ee6c8]/10 text-[#9dfff2] shadow-[0_0_50px_rgba(46,230,200,.25)]"}`}>
-            {failed ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg> : <CheckIcon />}
+          <div className={`mx-auto grid h-20 w-20 place-items-center rounded-full border ${failed ? "border-rose-300/40 bg-rose-400/10 text-rose-200" : pending ? "border-amber-200/40 bg-amber-200/10 text-amber-100" : "border-[#2ee6c8]/40 bg-[#2ee6c8]/10 text-[#9dfff2] shadow-[0_0_50px_rgba(46,230,200,.25)]"}`}>
+            {failed ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg> : pending ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg> : <CheckIcon />}
           </div>
-          <p className={`mt-6 font-mono text-[10px] uppercase tracking-[.22em] ${failed ? "text-rose-200/80" : "text-[#7edfcf]"}`}>
-            {passed ? "Interview passed" : failed ? "Interview not passed" : "Interview submitted"}
+          <p className={`mt-6 font-mono text-[10px] uppercase tracking-[.22em] ${failed ? "text-rose-200/80" : pending ? "text-amber-100" : "text-[#7edfcf]"}`}>
+            {passed ? "Interview approved" : failed ? "Attempt permanently rejected" : "Pending administrator review"}
           </p>
           <h2 className="mt-3 text-3xl font-semibold tracking-[-.04em]">
-            {passed ? "Congratulations — you passed." : failed ? "Thank you for taking the interview." : "Thank you — that is the conversation complete."}
+            {passed ? "Congratulations — your interview is approved." : failed ? "This interview attempt was not approved." : "Your interview is awaiting a decision."}
           </h2>
           <p className="mt-4 text-sm leading-7 text-slate-300">
             {passed
-              ? "Your score is at or above the 40/100 pass mark, so your interview is approved automatically. Document upload is now unlocked — no admin review wait."
+              ? "Your interview is approved, either automatically at 80/100 (80%) or higher or through manual administrator approval. Document upload is now unlocked. Submit both documents for review before task access can unlock."
               : failed
                 ? locked
-                  ? "Your score was below the 40/100 pass mark and this was your tenth attempt. The voice interview is now permanently locked for this account."
-                  : `Your score was below the 40/100 pass mark. You can try again while attempts remain${outcome?.attemptsRemaining === null || outcome?.attemptsRemaining === undefined ? "" : ` — ${left} of 10 attempt${left === 1 ? "" : "s"} left`}.`
-                : "Your five answers and final platform question are saved. This legacy attempt is with the review team."}
+                  ? "An administrator rejected this interview attempt. This attempt is permanently closed, and your account has no interview attempts remaining. The voice interview is now permanently locked for this account. Document upload stays locked."
+                  : `An administrator rejected this interview attempt permanently; it cannot be retried. A separate new interview is available only while account attempts remain${outcome?.attemptsRemaining === null || outcome?.attemptsRemaining === undefined ? "" : ` — ${left} of 10 attempt${left === 1 ? "" : "s"} left`}.`
+                : "Your answers are saved. Interviews below 80/100 (80%) remain pending administrator review, not automatically rejected. Document upload stays locked until the administrator approves your interview. Manual approval unlocks the same document step as an automatic pass; both documents must then be approved before tasks open."}
           </p>
           <div className="mx-auto mt-8 grid max-w-md gap-3 sm:grid-cols-2">
             <div className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">Overall score</p><p className="mt-2 font-mono text-4xl font-semibold text-white">{score ?? "—"}<span className="text-base text-slate-500">/100</span></p></div>
-            <div className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">{passed ? "Result" : "Attempts left"}</p><p className={`mt-3 text-lg font-semibold ${passed ? "text-[#8de7d9]" : failed ? "text-rose-200" : "text-amber-200"}`}>{passed ? "Approved" : failed ? (locked ? "Locked" : `${left} of 10`) : "Pending"}</p><p className="mt-1 text-[10px] text-slate-500">{passed ? "Automatic approval · 40+ pass mark" : failed ? "40/100 required to pass" : "Final decision by a reviewer"}</p></div>
+            <div className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><p className="font-mono text-[9px] uppercase tracking-[.16em] text-slate-500">{failed ? "Attempts left" : "Result"}</p><p className={`mt-3 text-lg font-semibold ${passed ? "text-[#8de7d9]" : failed ? "text-rose-200" : "text-amber-200"}`}>{passed ? "Approved" : failed ? (locked ? "Locked" : `${left} of 10`) : "Pending"}</p><p className="mt-1 text-[10px] text-slate-500">{passed ? "80/100 (80%) automatic pass or manual approval" : failed ? "Rejected attempt cannot be retried" : "Documents locked until interview approval"}</p></div>
           </div>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             {passed ? (
@@ -708,15 +709,15 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                 <a href="/dashboard" className="rounded-full border border-white/15 px-6 py-3 text-sm font-semibold text-white transition hover:border-white/30">Back to dashboard</a>
               ) : (
                 <>
-                  <button type="button" onClick={handleTryAgain} className="rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Try Again</button>
+                  <button type="button" onClick={handleTryAgain} className="rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Try Again — new interview attempt</button>
                   <a href="/dashboard" className="rounded-full border border-white/15 px-6 py-3 text-sm font-semibold text-white transition hover:border-white/30">Back to dashboard</a>
                 </>
               )
             ) : (
-              <a href="/dashboard" className="rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Finish Interview</a>
+              <><a href="/dashboard/interview" className="rounded-full border border-amber-200/30 bg-amber-200/10 px-6 py-3 text-sm font-semibold text-amber-100 transition hover:bg-amber-200/20">Refresh review status</a><a href="/dashboard" className="rounded-full border border-white/15 px-6 py-3 text-sm font-semibold text-white transition hover:border-white/30">Back to dashboard</a></>
             )}
           </div>
-          {!passed && !failed && <p className="mt-6 text-[10px] text-slate-600">Keep this page open if you want to see the submission status refresh.</p>}
+          {!passed && !failed && <p className="mt-6 text-[10px] text-slate-600">You can leave this page. Use Refresh review status to check for an administrator decision; document upload stays locked until approval.</p>}
         </div>
       </section>
     );

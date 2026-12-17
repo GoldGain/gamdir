@@ -175,7 +175,7 @@ Score the answer out of 100 using this rubric:
 - Domain judgment (0-25): does it show sound judgment about annotation quality, ambiguity and correction?
 - Professionalism and reliability (0-25): does it show ownership, coachability and dependable work habits?
 
-Be fair but rigorous. 40+ means clear enough for recommended administrative review. Score below 40 for an empty, off-topic, evasive or abusive answer.
+Be fair but rigorous. An overall score of 80/100 (80%) or higher is the automatic pass mark. Lower overall scores remain pending administrator review, not automatic rejection. An empty, off-topic, evasive or abusive answer should receive a low score.
 
 Feedback: one encouraging but specific sentence addressed to the candidate, under 30 words. Do not include the numeric score.
 
@@ -226,5 +226,5 @@ export async function answerFinalQuestion(transcript: string): Promise<string> {
 export function interviewSummary(overallScore: number, fallbackCount: number) {
   const recommendation = recommendationFor(overallScore);
   const fallbackNote = fallbackCount > 0 ? ` ${fallbackCount} answer${fallbackCount === 1 ? " was" : "s were"} scored with the deterministic fallback because the AI service was briefly unavailable.` : "";
-  return `Completed ${INTERVIEW_QUESTION_COUNT} of ${INTERVIEW_QUESTION_COUNT} questions. Average score ${overallScore}/100; AI recommendation: ${recommendation}. Scores of 40/100 or higher are approved automatically.${fallbackNote}`;
+  return `Completed ${INTERVIEW_QUESTION_COUNT} of ${INTERVIEW_QUESTION_COUNT} questions. Average score ${overallScore}/100; AI recommendation: ${recommendation}. Scores of 80/100 (80%) or higher are approved automatically; lower scores remain pending administrator review. Automatic or manual interview approval unlocks document upload, not task access.${fallbackNote}`;
 }
