@@ -159,7 +159,7 @@ test("public and worker-facing interview UI contains no vendor names", () => {
 test("interview speech requires an explicit audio tap and cannot advance to recording after playback fails", () => {
   const studio = source("components/interview/interview-studio.tsx");
   assert.match(studio, /Tap to enable audio/);
-  assert.match(studio, /Audio is enabled\. The first question will play before microphone recording starts\./);
+  assert.match(studio, /Audio and microphone are ready\. The first question will play, then recording starts automatically\./);
   assert.match(studio, /startSpeechPlayback\(synth, utterance, text\.length\)\.then\(\(result\) =>/);
   assert.match(studio, /if \(result === "ended"\) finish\(\);\s*else fail\(\);/);
   assert.doesNotMatch(studio, /voiceOnRef|toggleVoice/);
@@ -167,10 +167,28 @@ test("interview speech requires an explicit audio tap and cannot advance to reco
   assert.match(studio, /Tap to enable audio and replay/);
   assert.match(studio, /speechRetryRef\.current = \{ text, onDone \}/);
   assert.match(studio, /speechRetryRef\.current = null/);
-  assert.match(studio, /setMicrophoneEnabled\(true\)/);
+});
+
+test("the interview uses one microphone capture path: getUserMedia → MediaRecorder, never a second recognizer", () => {
+  const studio = source("components/interview/interview-studio.tsx");
+  assert.match(studio, /Enable microphone/);
+  assert.match(studio, /aria-label="Select microphone"/);
+  assert.match(studio, /navigator\.mediaDevices\.getUserMedia\(audioConstraints\(/);
+  assert.match(studio, /window\.isSecureContext === true/);
+  assert.match(studio, /micEnvironmentStatus\(/);
+  assert.match(studio, /speechGate\(/);
+  assert.match(studio, /ensureMicrophone/);
+  assert.match(studio, /addEventListener\("devicechange"/);
   assert.match(studio, /new MediaRecorder\(streamRef\.current/);
+  // The recorder must never be gated by the client-side level meter.
+  assert.doesNotMatch(studio, /!spokeRef\.current/);
+  assert.doesNotMatch(studio, /spokeRef/);
+  // No second capture path: neither the room microphone nor SpeechRecognition.
+  assert.doesNotMatch(studio, /setMicrophoneEnabled/);
+  assert.doesNotMatch(studio, /SpeechRecognition/);
+  assert.doesNotMatch(studio, /audioCaptureDefaults/);
   assert.match(studio, /roomRef\.current = room;\s*room\.on\(RoomEvent\.Disconnected/);
-  assert.match(studio, /catch \(error\) \{\s*disconnect\(\);\s*throw error;/);
+  assert.match(studio, /report\("room_failed"/);
 });
 
 const overhaulMigration = source("supabase/migrations/202612130001_access_control_auto_interview_permanent_rejection.sql");

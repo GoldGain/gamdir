@@ -1,13 +1,33 @@
 "use client";
 
-import { Room, RoomEvent, Track } from "livekit-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Room, RoomEvent } from "livekit-client";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { FINAL_COMPLETION_MESSAGE, FINAL_QUESTION_PROMPT, formatClock, type InterviewAnswer, type InterviewQuestion } from "@/lib/interview-policy";
 import { startSpeechPlayback } from "@/lib/interview-speech";
+import {
+  audioConstraints,
+  micEnvironmentStatus,
+  micErrorMessage,
+  microphoneLabel,
+  micLevelLabel,
+  normalizeMicLevel,
+  NO_SPEECH_CLIENT_MESSAGE,
+  pickRecorderMime,
+  sanitizeDiagnostics,
+  SILENT_PEAK,
+  speechGate,
+  type MicDiagnosticEvent,
+  type MicEnvironmentStatus,
+  type MicFailure,
+  type MicProcessing,
+} from "@/lib/interview-mic";
 
 type Phase = "idle" | "connecting" | "speaking" | "ready" | "recording" | "processing" | "feedback" | "complete" | "error";
 
 type Session = { interviewId: string; attemptNumber: number; token: string; url: string };
+type MicStatus = "idle" | "requesting" | "ready" | "error" | "unavailable";
+type MicDevice = { deviceId: string; label: string };
+type MicResult = { ok: true } | { ok: false; failure: MicFailure };
 
 export type InterviewStudioProps = {
   resume: {
@@ -77,12 +97,147 @@ function pickEnglishVoice() {
     ?? null;
 }
 
-function supportedMimeType() {
-  if (typeof MediaRecorder === "undefined") return "";
-  for (const type of ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"]) {
-    if (MediaRecorder.isTypeSupported(type)) return type;
+/** Checks HTTPS, getUserMedia and MediaRecorder before any capture is attempted. */
+function detectMicEnvironment(): MicEnvironmentStatus {
+  if (typeof window === "undefined") return { ok: true, code: "ok", message: "" };
+  return micEnvironmentStatus({
+    secure: window.isSecureContext === true,
+    mediaDevices: Boolean(navigator.mediaDevices?.getUserMedia),
+    recorder: typeof MediaRecorder !== "undefined",
+  });
+}
+
+function createAudioContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  try {
+    return new Ctor();
+  } catch {
+    return null;
   }
-  return "";
+}
+
+function readStoredMic(): string {
+  try {
+    return window.localStorage.getItem("gamdir-interview-mic") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function storeMic(deviceId: string) {
+  try {
+    if (deviceId) window.localStorage.setItem("gamdir-interview-mic", deviceId);
+    else window.localStorage.removeItem("gamdir-interview-mic");
+  } catch {
+    // Private browsing can refuse storage; the in-memory choice still applies.
+  }
+}
+
+const MIC_METER_BARS = 18;
+
+/** Live microphone meter + device picker + explicit permission button. */
+function MicPanel(props: {
+  compact?: boolean;
+  status: MicStatus;
+  error: string;
+  environment: MicEnvironmentStatus | null;
+  devices: MicDevice[];
+  selected: string;
+  levelRef: MutableRefObject<number>;
+  quiet: boolean;
+  listening: boolean;
+  processing: MicProcessing;
+  disabled?: boolean;
+  onEnable: () => void;
+  onSelect: (deviceId: string) => void;
+  onProcessing: (processing: MicProcessing) => void;
+}) {
+  const barsRef = useRef<(HTMLSpanElement | null)[]>([]);
+  const [open, setOpen] = useState(false);
+  const ready = props.status === "ready";
+  const requesting = props.status === "requesting";
+  const blocked = props.error && props.status !== "ready";
+
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      const level = props.levelRef.current;
+      barsRef.current.forEach((bar, index) => {
+        if (!bar) return;
+        const shape = 0.25 + 0.75 * Math.abs(Math.sin(performance.now() / 220 + index * 0.7));
+        const value = Math.max(0.08, Math.min(1, level * 1.35 * shape));
+        bar.style.transform = `scaleY(${value.toFixed(3)})`;
+        bar.style.backgroundColor = level > 0.5 ? "#fb7185" : level > 0.04 ? "#2ee6c8" : "rgba(148,163,184,.35)";
+      });
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [props.levelRef]);
+
+  const statusTone = ready ? (props.quiet ? "text-amber-200" : "text-[#8de7d9]") : blocked ? "text-rose-200" : "text-slate-400";
+  const statusText = ready
+    ? props.listening ? "Recording your answer…" : props.quiet ? "No sound detected — check the microphone and unmute it." : "Microphone is hearing you."
+    : requesting ? "Waiting for your permission…"
+    : props.status === "error" ? "Microphone problem"
+    : props.status === "unavailable" ? "Microphone unavailable" : "Microphone not enabled";
+
+  return (
+    <div className={`rounded-2xl border ${ready ? "border-[#2ee6c8]/25" : blocked ? "border-rose-300/25" : "border-white/[.08]"} bg-white/[.025] p-4 ${props.compact ? "" : "sm:p-5"}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex items-center gap-2 text-xs font-medium text-white">
+          <MicIcon className="h-4 w-4 text-[#7edfcf]" /> Microphone
+          <span className={`text-[10px] font-normal ${statusTone}`} role="status" aria-live="polite">· {statusText}</span>
+        </p>
+        {!ready && (
+          <button type="button" onClick={props.onEnable} disabled={requesting || props.disabled} className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#8dfff0] to-[#2ee6c8] px-4 py-2 text-xs font-semibold text-[#04211d] transition hover:shadow-[0_0_24px_rgba(46,230,200,.4)] disabled:cursor-wait disabled:opacity-60">
+            <MicIcon className="h-3.5 w-3.5" />
+            {requesting ? "Requesting permission…" : props.status === "error" ? "Enable microphone again" : "Enable microphone"}
+          </button>
+        )}
+      </div>
+      <div className="mt-3 flex h-9 items-center gap-1" aria-hidden="true">
+        {Array.from({ length: MIC_METER_BARS }, (_, index) => (
+          <span key={index} ref={(node) => { barsRef.current[index] = node; }} className="h-8 w-1.5 origin-center rounded-full transition-colors" style={{ transform: "scaleY(0.08)", backgroundColor: "rgba(148,163,184,.35)" }} />
+        ))}
+      </div>
+      {ready && !props.quiet && <p className="mt-1 text-[10px] text-slate-500">Speak a few words: the bars should move. This is the microphone the interviewer records.</p>}
+      {!ready && !blocked && !requesting && <p className="mt-1 text-[10px] text-slate-500">Tap “Enable microphone” and allow access when your browser asks. We ask before the interview starts so nothing interrupts your answers.</p>}
+
+      {props.devices.length > 1 && (
+        <label className="mt-3 block text-[10px] uppercase tracking-[.14em] text-slate-500">
+          Select microphone
+          <select
+            aria-label="Select microphone"
+            value={props.selected}
+            disabled={props.disabled}
+            onChange={(event) => props.onSelect(event.target.value)}
+            className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#0a1520] px-3 py-2 text-xs normal-case tracking-normal text-white outline-none focus:border-[#2ee6c8]/50 disabled:opacity-60"
+          >
+            <option value="">System default microphone</option>
+            {props.devices.map((device) => (
+              <option key={device.deviceId} value={device.deviceId}>{device.label}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {(props.environment && !props.environment.ok) && <p role="alert" className="mt-3 rounded-lg border border-rose-300/20 bg-rose-400/[.06] px-3 py-2 text-xs leading-5 text-rose-100">{props.environment.message}</p>}
+      {props.error && <p role="alert" className="mt-3 rounded-lg border border-rose-300/20 bg-rose-400/[.06] px-3 py-2 text-xs leading-5 text-rose-100">{props.error}</p>}
+      {!props.compact && ready && (
+        <button type="button" onClick={() => setOpen((value) => !value)} className="mt-2 text-[10px] text-slate-500 underline-offset-2 hover:text-slate-300 hover:underline">
+          {open ? "Hide microphone troubleshooting" : "Microphone not working?"}
+        </button>
+      )}
+      {!props.compact && open && ready && (
+        <label className="mt-2 flex items-start gap-2 rounded-lg border border-white/[.06] p-2 text-[10px] leading-4 text-slate-400">
+          <input type="checkbox" className="mt-0.5" checked={props.processing === "reduced"} onChange={(event) => props.onProcessing(event.target.checked ? "reduced" : "standard")} />
+          Turn off noise suppression and echo cancellation (try this if your microphone is muted, very quiet or a USB/Bluetooth headset).
+        </label>
+      )}
+    </div>
+  );
 }
 
 export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds, attemptsRemaining }: InterviewStudioProps) {
@@ -103,6 +258,13 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const [audioError, setAudioError] = useState("");
   const [audioNeedsRetry, setAudioNeedsRetry] = useState(false);
   const [micDenied, setMicDenied] = useState(false);
+  const [micStatus, setMicStatus] = useState<MicStatus>("idle");
+  const [micError, setMicError] = useState("");
+  const [micEnvironment, setMicEnvironment] = useState<MicEnvironmentStatus | null>(null);
+  const [micDevices, setMicDevices] = useState<MicDevice[]>([]);
+  const [selectedMic, setSelectedMic] = useState("");
+  const [micQuiet, setMicQuiet] = useState(false);
+  const [micProcessing, setMicProcessing] = useState<MicProcessing>("standard");
   const [finale, setFinale] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
@@ -110,12 +272,24 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const sinkRef = useRef<GainNode | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const elapsedRef = useRef(0);
-  const spokeRef = useRef(false);
+  const peakRef = useRef(0);
+  const analyserHealthyRef = useRef(false);
+  const levelRef = useRef(0);
+  const quietSinceRef = useRef<number | null>(null);
+  const levelLabelRef = useRef<"Silent" | "Quiet" | "Good" | "Loud">("Silent");
+  const micStatusRef = useRef<MicStatus>("idle");
+  const micDevicesRef = useRef<MicDevice[]>([]);
+  const selectedMicRef = useRef("");
+  const micProcessingRef = useRef<MicProcessing>("standard");
+  const micLabelRef = useRef("");
+  const diagQueueRef = useRef<{ event: MicDiagnosticEvent; details: Record<string, unknown> }[]>([]);
   const retryRef = useRef<{ blob: Blob; durationMs: number; index: number } | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
@@ -126,10 +300,15 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const finaleRef = useRef(false);
   const speakRef = useRef<(text: string, onDone: () => void) => void>(() => undefined);
   const speechRetryRef = useRef<{ text: string; onDone: () => void } | null>(null);
+  const stopRecordingRef = useRef<() => void>(() => undefined);
 
   useEffect(() => { questionRef.current = question; }, [question]);
   useEffect(() => { indexRef.current = questionIndex; }, [questionIndex]);
   useEffect(() => { finaleRef.current = finale; }, [finale]);
+  useEffect(() => { micStatusRef.current = micStatus; }, [micStatus]);
+  useEffect(() => { micDevicesRef.current = micDevices; }, [micDevices]);
+  useEffect(() => { selectedMicRef.current = selectedMic; }, [selectedMic]);
+  useEffect(() => { micProcessingRef.current = micProcessing; }, [micProcessing]);
 
   const setPhaseSafe = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -146,11 +325,20 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     }
   }, []);
 
+  /**
+   * Single metering loop for the whole session. It drives the meter and the
+   * on-screen bars, and records the peak level of each answer as an advisory
+   * signal only (it never blocks an upload).
+   */
   const visualizer = useCallback(() => {
-    const analyser = analyserRef.current;
-    if (!analyser) return;
-    const data = new Uint8Array(analyser.fftSize);
+    if (rafRef.current !== null) return;
+    const data = new Uint8Array(512);
+    let lastLabelAt = 0;
     const tick = () => {
+      const analyser = analyserRef.current;
+      const context = audioContextRef.current;
+      if (!analyser || !context || context.state === "closed") { rafRef.current = null; return; }
+      analyserHealthyRef.current = context.state === "running";
       analyser.getByteTimeDomainData(data);
       let sum = 0;
       for (let i = 0; i < data.length; i += 1) {
@@ -158,20 +346,72 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
         sum += value * value;
       }
       const rms = Math.sqrt(sum / data.length);
-      if (rms > 0.045) spokeRef.current = true;
-      const now = performance.now() / 180;
+      const level = normalizeMicLevel(rms);
+      levelRef.current = level;
+      const recording = phaseRef.current === "recording";
+      if (recording && rms > peakRef.current) peakRef.current = rms;
+      const now = performance.now();
+      if (now - lastLabelAt > 70) {
+        lastLabelAt = now;
+        const label = micLevelLabel(level);
+        if (label !== levelLabelRef.current) levelLabelRef.current = label;
+        const quietNow = analyserHealthyRef.current && rms < SILENT_PEAK;
+        if (quietNow) quietSinceRef.current ??= now; else quietSinceRef.current = null;
+        const quietFor = quietNow && quietSinceRef.current !== null ? now - quietSinceRef.current : 0;
+        const quiet = quietFor > 2_500 && ["idle", "ready", "speaking", "recording"].includes(phaseRef.current);
+        setMicQuiet((previous) => (previous === quiet ? previous : quiet));
+      }
+      const wave = now / 180;
       barRefs.current.forEach((bar, index) => {
         if (!bar) return;
-        const speaking = phaseRef.current === "recording";
-        const wave = speaking
-          ? 0.18 + Math.min(1, rms * 9) * (0.55 + 0.45 * Math.abs(Math.sin(now + index * 0.55)))
-          : 0.14 + 0.12 * Math.abs(Math.sin(now + index * 0.3));
-        bar.style.transform = `scaleY(${Math.max(0.08, Math.min(1, wave)).toFixed(3)})`;
+        const barLevel = recording
+          ? 0.18 + Math.min(1, rms * 9) * (0.55 + 0.45 * Math.abs(Math.sin(wave + index * 0.55)))
+          : 0.14 + 0.12 * Math.abs(Math.sin(wave + index * 0.3));
+        bar.style.transform = `scaleY(${Math.max(0.08, Math.min(1, barLevel)).toFixed(3)})`;
       });
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
   }, []);
+
+  /** Device / AudioContext snapshot attached to every diagnostic event. */
+  const deviceSnapshot = useCallback(() => {
+    const track = streamRef.current?.getAudioTracks()[0];
+    let settings: MediaTrackSettings = {};
+    try { settings = track?.getSettings() ?? {}; } catch { /* some browsers refuse on ended tracks */ }
+    const userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    return {
+      ua: userAgent.slice(0, 240),
+      mobile: /Mobi|Android|iPhone|iPad|iPod/i.test(userAgent),
+      secure: typeof window !== "undefined" && window.isSecureContext === true,
+      contextState: audioContextRef.current?.state ?? "none",
+      trackState: track?.readyState ?? "none",
+      trackLabel: micLabelRef.current.slice(0, 80),
+      sampleRate: settings.sampleRate ?? 0,
+      channels: settings.channelCount ?? 0,
+      echoCancellation: settings.echoCancellation ?? null,
+      noiseSuppression: settings.noiseSuppression ?? null,
+      autoGainControl: settings.autoGainControl ?? null,
+      deviceCount: micDevicesRef.current.length,
+      processing: micProcessingRef.current,
+    };
+  }, []);
+
+  const report = useCallback((event: MicDiagnosticEvent, details: Record<string, unknown> = {}) => {
+    const payload = sanitizeDiagnostics({ ...deviceSnapshot(), ...details });
+    const active = sessionRef.current;
+    if (!active) {
+      if (diagQueueRef.current.length < 12) diagQueueRef.current.push({ event, details: payload });
+      return;
+    }
+    void fetch(`/api/interview/${active.interviewId}/diagnostics`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event, details: payload }),
+      cache: "no-store",
+      keepalive: true,
+    }).catch(() => undefined);
+  }, [deviceSnapshot]);
 
   const disconnect = useCallback(() => {
     if (timerRef.current !== null) { window.clearInterval(timerRef.current); timerRef.current = null; }
@@ -183,8 +423,13 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     }
     recorderRef.current = null;
     stopVisualizer();
+    if (sourceRef.current) { try { sourceRef.current.disconnect(); } catch { /* already closed */ } sourceRef.current = null; }
+    if (sinkRef.current) { try { sinkRef.current.disconnect(); } catch { /* already closed */ } sinkRef.current = null; }
     if (audioContextRef.current) { void audioContextRef.current.close().catch(() => undefined); audioContextRef.current = null; }
     analyserRef.current = null;
+    analyserHealthyRef.current = false;
+    levelRef.current = 0;
+    quietSinceRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     if (roomRef.current) {
@@ -192,6 +437,8 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       roomRef.current = null;
       void room.disconnect().catch(() => undefined);
     }
+    micStatusRef.current = "idle";
+    if (mountedRef.current) { setMicStatus("idle"); setMicQuiet(false); }
   }, [stopVisualizer]);
 
   useEffect(() => {
@@ -202,13 +449,251 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     };
   }, [disconnect]);
 
+  /**
+   * (Re)build the analyser on the getUserMedia stream. A silent sink keeps the
+   * graph rendered (some WebKit/Blink versions return zeros for an analyser
+   * that is not connected to the destination) without producing any sound.
+   */
+  const attachAnalyser = useCallback(async (stream: MediaStream) => {
+    let context = audioContextRef.current;
+    if (!context || context.state === "closed") {
+      context = createAudioContext();
+      if (!context) return false;
+      audioContextRef.current = context;
+    }
+    try { if (context.state !== "running") await context.resume(); } catch { /* retried on the next gesture */ }
+    try { sourceRef.current?.disconnect(); } catch { /* replaced below */ }
+    try { sinkRef.current?.disconnect(); } catch { /* replaced below */ }
+    try {
+      const source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.5;
+      const sink = context.createGain();
+      sink.gain.value = 0;
+      source.connect(analyser);
+      analyser.connect(sink);
+      sink.connect(context.destination);
+      sourceRef.current = source;
+      sinkRef.current = sink;
+      analyserRef.current = analyser;
+    } catch {
+      return false;
+    }
+    analyserHealthyRef.current = context.state === "running";
+    return true;
+  }, []);
+
+  const refreshDevices = useCallback(async () => {
+    if (!navigator.mediaDevices?.enumerateDevices) return [];
+    try {
+      const list = await navigator.mediaDevices.enumerateDevices();
+      const seen = new Set<string>();
+      const inputs: MicDevice[] = [];
+      list.filter((device) => device.kind === "audioinput").forEach((device, index) => {
+        const key = device.deviceId || `input-${index}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        inputs.push({ deviceId: device.deviceId, label: microphoneLabel(device.label, index) });
+      });
+      if (mountedRef.current) setMicDevices(inputs);
+      micDevicesRef.current = inputs;
+      return inputs;
+    } catch {
+      return [];
+    }
+  }, []);
+
+  /** getUserMedia — call it directly inside a click handler so mobile browsers keep the gesture. */
+  const acquireMicrophone = useCallback(async (deviceId: string | null): Promise<MicResult> => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      const failure = micErrorMessage({ name: "NotSupportedError", message: "mediaDevices" });
+      return { ok: false, failure };
+    }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(audioConstraints(deviceId, micProcessingRef.current));
+    } catch (firstError) {
+      const failure = micErrorMessage(firstError);
+      if (deviceId && failure.kind === "constraint") {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(audioConstraints(null, micProcessingRef.current));
+          deviceId = null;
+        } catch (secondError) {
+          return { ok: false, failure: micErrorMessage(secondError) };
+        }
+      } else {
+        return { ok: false, failure };
+      }
+    }
+    const track = stream.getAudioTracks()[0];
+    if (!track) {
+      stream.getTracks().forEach((item) => item.stop());
+      return { ok: false, failure: micErrorMessage({ name: "NotFoundError" }) };
+    }
+    streamRef.current?.getTracks().forEach((item) => item.stop());
+    streamRef.current = stream;
+    micLabelRef.current = track.label || "";
+    track.onended = () => {
+      if (streamRef.current !== stream || !mountedRef.current) return;
+      micStatusRef.current = "error";
+      setMicStatus("error");
+      setMicError("Your microphone was disconnected. Reconnect it (or choose another microphone), then press Start answer again.");
+      setError("Your microphone was disconnected. Reconnect it, then press Start answer again.");
+      if (phaseRef.current === "recording") stopRecordingRef.current();
+    };
+    await attachAnalyser(stream);
+    let settings: MediaTrackSettings = {};
+    try { settings = track.getSettings(); } catch { /* ignore */ }
+    const liveId = settings.deviceId || deviceId || "";
+    selectedMicRef.current = liveId;
+    if (mountedRef.current) setSelectedMic(liveId);
+    storeMic(liveId);
+    const devices = await refreshDevices();
+    if (liveId && devices.length && !devices.some((device) => device.deviceId === liveId)) {
+      selectedMicRef.current = "";
+      if (mountedRef.current) setSelectedMic("");
+    }
+    quietSinceRef.current = null;
+    levelLabelRef.current = "Silent";
+    micStatusRef.current = "ready";
+    if (mountedRef.current) {
+      setMicStatus("ready");
+      setMicError("");
+      setMicDenied(false);
+      setMicQuiet(false);
+    }
+    report("mic_acquired", { requested: deviceId ? "selected" : "default", liveDeviceTail: liveId.slice(-6), devices: devices.length });
+    visualizer();
+    return { ok: true };
+  }, [attachAnalyser, refreshDevices, report, visualizer]);
+
+  const failMicrophone = useCallback((failure: MicFailure) => {
+    micStatusRef.current = "error";
+    if (!mountedRef.current) return;
+    setMicStatus("error");
+    setMicError(failure.message);
+    setMicDenied(failure.kind === "denied");
+    report("mic_failed", { errorName: failure.name, kind: failure.kind });
+  }, [report]);
+
+  /** Explicit "Enable microphone" click: the first getUserMedia call happens inside the gesture. */
+  const enableMicrophone = useCallback(async () => {
+    const environment = detectMicEnvironment();
+    if (!mountedRef.current) return;
+    setMicEnvironment(environment);
+    if (!environment.ok) {
+      micStatusRef.current = "unavailable";
+      setMicStatus("unavailable");
+      setMicError("");
+      return;
+    }
+    micStatusRef.current = "requesting";
+    setMicStatus("requesting");
+    setMicError("");
+    report("mic_requested", { requested: selectedMicRef.current ? "selected" : "default" });
+    const result = await acquireMicrophone(selectedMicRef.current || null);
+    if (!result.ok) failMicrophone(result.failure);
+  }, [acquireMicrophone, failMicrophone, report]);
+
+  /** Used before Start interview / Resume / Start answer. Reuses a live track; re-acquires if it ended. */
+  const ensureMicrophone = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
+    const environment = detectMicEnvironment();
+    if (mountedRef.current) setMicEnvironment(environment);
+    if (!environment.ok) {
+      micStatusRef.current = "unavailable";
+      if (mountedRef.current) { setMicStatus("unavailable"); setMicError(""); }
+      return { ok: false, message: environment.message };
+    }
+    const track = streamRef.current?.getAudioTracks()[0];
+    if (micStatusRef.current === "ready" && track && track.readyState === "live") {
+      const context = audioContextRef.current;
+      if (context && context.state === "suspended") { try { await context.resume(); } catch { /* meter stays silent, recording continues */ } }
+      analyserHealthyRef.current = audioContextRef.current?.state === "running";
+      visualizer();
+      return { ok: true };
+    }
+    const result = await acquireMicrophone(selectedMicRef.current || null);
+    if (!result.ok) {
+      failMicrophone(result.failure);
+      return { ok: false, message: result.failure.message };
+    }
+    return { ok: true };
+  }, [acquireMicrophone, failMicrophone, visualizer]);
+
+  const selectMicrophone = useCallback(async (deviceId: string) => {
+    if (phaseRef.current === "recording") return;
+    selectedMicRef.current = deviceId;
+    setSelectedMic(deviceId);
+    storeMic(deviceId);
+    report("mic_device_changed", { deviceTail: deviceId.slice(-6) });
+    if (micStatusRef.current !== "ready") return;
+    micStatusRef.current = "requesting";
+    setMicStatus("requesting");
+    const result = await acquireMicrophone(deviceId || null);
+    if (!result.ok) failMicrophone(result.failure);
+  }, [acquireMicrophone, failMicrophone, report]);
+
+  const changeMicProcessing = useCallback(async (processing: MicProcessing) => {
+    micProcessingRef.current = processing;
+    setMicProcessing(processing);
+    if (micStatusRef.current === "ready" && phaseRef.current !== "recording") {
+      micStatusRef.current = "requesting";
+      setMicStatus("requesting");
+      const result = await acquireMicrophone(selectedMicRef.current || null);
+      if (!result.ok) failMicrophone(result.failure);
+    }
+  }, [acquireMicrophone, failMicrophone]);
+
+  // Restore the last chosen microphone and react to devices being plugged in.
+  useEffect(() => {
+    setMicEnvironment(detectMicEnvironment());
+    const stored = readStoredMic();
+    if (stored) { selectedMicRef.current = stored; setSelectedMic(stored); }
+    const media = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    if (!media?.addEventListener) return undefined;
+    const onChange = () => {
+      void refreshDevices().then((devices) => {
+        const wanted = selectedMicRef.current;
+        const track = streamRef.current?.getAudioTracks()[0];
+        if (micStatusRef.current === "ready" && track?.readyState !== "live") {
+          void acquireMicrophone(wanted || null).then((result) => { if (!result.ok) failMicrophone(result.failure); });
+        } else if (wanted && devices.length && !devices.some((device) => device.deviceId === wanted) && phaseRef.current !== "recording") {
+          void selectMicrophone("");
+        }
+      });
+    };
+    media.addEventListener("devicechange", onChange);
+    return () => media.removeEventListener("devicechange", onChange);
+  }, [acquireMicrophone, failMicrophone, refreshDevices, selectMicrophone]);
+
+  useEffect(() => {
+    if (!navigator.permissions?.query) return;
+    let cancelled = false;
+    navigator.permissions.query({ name: "microphone" as PermissionName }).then((status) => {
+      if (cancelled || status.state !== "denied" || !mountedRef.current) return;
+      const failure = micErrorMessage({ name: "NotAllowedError" });
+      micStatusRef.current = "error";
+      setMicStatus("error");
+      setMicError(failure.message);
+      setMicDenied(true);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  /**
+   * The private room is joined for the session, but no room microphone is
+   * published. The single capture path is
+   * getUserMedia → MediaRecorder → /api/interview/:id/answer → server-side
+   * speech-to-text.
+   */
   const connectRoom = useCallback(async (credentials: Session) => {
-    disconnect();
-    const room = new Room({
-      adaptiveStream: false,
-      dynacast: false,
-      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    if (roomRef.current) {
+      const previous = roomRef.current;
+      roomRef.current = null;
+      void previous.disconnect().catch(() => undefined);
+    }
+    const room = new Room({ adaptiveStream: false, dynacast: false });
     roomRef.current = room;
     room.on(RoomEvent.Disconnected, () => {
       if (phaseRef.current !== "complete" && phaseRef.current !== "idle") {
@@ -217,24 +702,14 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     });
     try {
       await room.connect(credentials.url, credentials.token);
-      await room.localParticipant.setMicrophoneEnabled(true);
-      const track = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack;
-      if (!track) throw new Error("Your microphone track is not available. Check microphone permissions and retry.");
-      const stream = new MediaStream([track]);
-      streamRef.current = stream;
-      const context = new AudioContext();
-      audioContextRef.current = context;
-      await context.resume();
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 512;
-      context.createMediaStreamSource(stream).connect(analyser);
-      analyserRef.current = analyser;
-      setMicDenied(false);
+      report("room_connected");
     } catch (error) {
-      disconnect();
-      throw error;
+      report("room_failed", { error: error instanceof Error ? error.message.slice(0, 160) : "unknown" });
+      if (roomRef.current === room) roomRef.current = null;
+      void room.disconnect().catch(() => undefined);
+      // The interview itself is HTTP-based; a room failure must not block it.
     }
-  }, [disconnect]);
+  }, [report]);
 
   const uploadFinalQuestion = useCallback(async (blob: Blob, durationMs: number) => {
     const active = sessionRef.current;
@@ -248,8 +723,21 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     try {
       const response = await fetch(`/api/interview/${active.interviewId}/final-question`, { method: "POST", body: form, cache: "no-store" });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "The final question could not be processed.");
+      if (!response.ok) {
+        if (data.code === "interview_no_speech" || /did not hear/i.test(String(data.error ?? ""))) {
+          report("no_speech", { stage: "final", bytes: blob.size, mime: blob.type });
+          if (!mountedRef.current) return;
+          setMicDenied(false);
+          setError("We didn’t hear a final question. Check the microphone list above, then press Start answer and ask your question again.");
+          setMessage("Press Start answer and ask your question clearly.");
+          setPhaseSafe("ready");
+          return;
+        }
+        report("answer_error", { stage: "final", status: response.status });
+        throw new Error(typeof data.error === "string" ? data.error : "The final question could not be processed.");
+      }
       if (!mountedRef.current) return;
+      report("answer_accepted", { stage: "final", bytes: blob.size, durationMs: Math.round(durationMs) });
       const resultStatus = data.status === "approved" ? "approved" : data.status === "rejected" ? "rejected" : "pending_review";
       setOutcome({
         status: resultStatus,
@@ -275,7 +763,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       setPhaseSafe("error");
       setMessage("");
     }
-  }, [disconnect, setPhaseSafe]);
+  }, [disconnect, report, setPhaseSafe]);
 
   const uploadAnswer = useCallback(async (blob: Blob, durationMs: number, index: number) => {
     const active = sessionRef.current;
@@ -292,8 +780,22 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     try {
       const response = await fetch(`/api/interview/${active.interviewId}/answer`, { method: "POST", body: form, cache: "no-store" });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "The answer could not be processed.");
+      if (!response.ok) {
+        if (data.code === "interview_no_speech" || /did not hear/i.test(String(data.error ?? ""))) {
+          retryRef.current = null;
+          report("no_speech", { stage: "answer", index, bytes: blob.size, mime: blob.type, durationMs: Math.round(durationMs) });
+          if (!mountedRef.current) return;
+          setMicDenied(false);
+          setError(NO_SPEECH_CLIENT_MESSAGE);
+          setMessage("Press Start answer and speak clearly into the selected microphone.");
+          setPhaseSafe("ready");
+          return;
+        }
+        report("answer_error", { stage: "answer", status: response.status, code: typeof data.code === "string" ? data.code : "" });
+        throw new Error(typeof data.error === "string" ? data.error : "The answer could not be processed.");
+      }
       retryRef.current = null;
+      report("answer_accepted", { stage: "answer", index, bytes: blob.size, durationMs: Math.round(durationMs), transcriptLength: typeof data.transcript === "string" ? data.transcript.length : 0 });
       if (mountedRef.current) {
         setLastFeedback({ score: Number(data.score) || 0, feedback: typeof data.feedback === "string" ? data.feedback : "Answer recorded.", transcript: typeof data.transcript === "string" ? data.transcript : "" });
         setAnswers((current) => [...current.filter((answer) => answer.index !== index), {
@@ -342,7 +844,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       setPhaseSafe("error");
       setMessage("");
     }
-  }, [disconnect, setPhaseSafe]);
+  }, [disconnect, report, setPhaseSafe]);
 
   const stopRecording = useCallback(() => {
     if (timerRef.current !== null) { window.clearInterval(timerRef.current); timerRef.current = null; }
@@ -354,50 +856,99 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       recorder.stop();
     }
   }, [setPhaseSafe, stopVisualizer]);
+  useEffect(() => { stopRecordingRef.current = stopRecording; }, [stopRecording]);
 
-  const startRecording = useCallback(() => {
-    if (!streamRef.current || !sessionRef.current) return;
+  const startRecording = useCallback(async () => {
+    if (!sessionRef.current || phaseRef.current === "recording" || phaseRef.current === "processing") return;
     if (typeof MediaRecorder === "undefined") {
       setError("This browser cannot record audio. Please use the latest Chrome, Edge or Safari.");
       setPhaseSafe("error");
       return;
     }
+    setError("");
+    // Re-uses the already-permitted microphone; re-acquires it if the device changed or ended.
+    const mic = await ensureMicrophone();
+    if (!mic.ok || !streamRef.current || !mountedRef.current) {
+      setError(mic.message ? `Your microphone is not ready. ${mic.message}` : "Your microphone is not ready. Tap “Enable microphone” and try again.");
+      setPhaseSafe("ready");
+      setMessage("Enable your microphone, then press Start answer.");
+      return;
+    }
+    const context = audioContextRef.current;
+    if (context && context.state === "suspended") { try { await context.resume(); } catch { /* recorder still captures audio */ } }
+    analyserHealthyRef.current = audioContextRef.current?.state === "running";
     speechSeqRef.current += 1;
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     chunksRef.current = [];
     elapsedRef.current = 0;
-    spokeRef.current = false;
-    if (mountedRef.current) { setElapsedMs(0); setError(""); }
-    const mimeType = supportedMimeType();
-    const recorder = new MediaRecorder(streamRef.current, mimeType ? { mimeType, audioBitsPerSecond: 64_000 } : undefined);
+    peakRef.current = 0;
+    quietSinceRef.current = null;
+    if (mountedRef.current) { setElapsedMs(0); setMicQuiet(false); }
+    const mimeType = pickRecorderMime((type) => MediaRecorder.isTypeSupported(type));
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(streamRef.current, mimeType ? { mimeType, audioBitsPerSecond: 64_000 } : undefined);
+    } catch (recorderError) {
+      try {
+        recorder = new MediaRecorder(streamRef.current);
+      } catch {
+        const failure = micErrorMessage(recorderError);
+        setError(`The recorder could not start. ${failure.message}`);
+        setPhaseSafe("error");
+        return;
+      }
+    }
     recorderRef.current = recorder;
     recorder.ondataavailable = (event) => { if (event.data.size > 0) chunksRef.current.push(event.data); };
+    recorder.onerror = (event) => {
+      const failure = micErrorMessage((event as unknown as { error?: unknown }).error ?? { name: "RecorderError" });
+      report("answer_error", { stage: "recorder", kind: failure.kind, errorName: failure.name });
+      if (mountedRef.current) {
+        setError(`Recording failed: ${failure.message}`);
+        setPhaseSafe("ready");
+        setMessage("Check the microphone list above, then press Start answer again.");
+      }
+    };
     recorder.onstop = () => {
       if (timerRef.current !== null) { window.clearInterval(timerRef.current); timerRef.current = null; }
-      stopVisualizer();
       const durationMs = Math.min(elapsedRef.current, maxSeconds * 1000);
-      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || mimeType || "audio/webm" });
       recorderRef.current = null;
+      const gate = speechGate({ blobBytes: blob.size, peakLevel: peakRef.current, analyserHealthy: analyserHealthyRef.current });
+      report("recording_stopped", { bytes: blob.size, peak: peakRef.current, analyserHealthy: analyserHealthyRef.current, mime: blob.type, durationMs: Math.round(durationMs), silentHint: gate.silentHint });
+      stopVisualizer();
+      visualizer();
+      if (mountedRef.current) setMicQuiet(false);
       if (!mountedRef.current) return;
-      if (!spokeRef.current || blob.size < 1_500) {
-        setError("We didn't hear any speech. Check that the right microphone is selected, then try this answer again.");
+      if (!gate.upload) {
+        setError("No audio reached the browser from your microphone. Check the microphone list above, unmute it, then press Start answer again.");
         setPhaseSafe("ready");
         setMessage("Ready when you are. Press Start answer and speak clearly.");
         return;
       }
+      // A quiet level meter is never a reason to throw a recording away: the
+      // server transcription decides whether the answer contained speech.
       if (finaleRef.current) void uploadFinalQuestion(blob, durationMs);
       else void uploadAnswer(blob, durationMs, indexRef.current);
     };
-    recorder.start(250);
+    try {
+      recorder.start(500);
+    } catch {
+      recorderRef.current = null;
+      setError("The recorder could not start. Reload the page and try again.");
+      setPhaseSafe("error");
+      return;
+    }
     setPhaseSafe("recording");
     setMessage("Listening now — answer naturally in your own words.");
+    report("recording_started", { mime: recorder.mimeType || mimeType || "default", analyserHealthy: analyserHealthyRef.current });
     visualizer();
     timerRef.current = window.setInterval(() => {
       elapsedRef.current += 100;
       if (mountedRef.current) setElapsedMs(elapsedRef.current);
       if (elapsedRef.current >= maxSeconds * 1000) stopRecording();
     }, 100);
-  }, [maxSeconds, setPhaseSafe, stopRecording, stopVisualizer, uploadAnswer, uploadFinalQuestion, visualizer]);
+  }, [ensureMicrophone, maxSeconds, report, setPhaseSafe, stopRecording, stopVisualizer, uploadAnswer, uploadFinalQuestion, visualizer]);
 
   const enableAudio = useCallback(() => {
     if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
@@ -490,7 +1041,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     setMessage(index >= totalQuestions ? "Final platform question. Listen, then ask one question naturally." : `Question ${index + 1} of ${totalQuestions}. Listen, then answer naturally.`);
     speak(next.text, () => {
       if (!mountedRef.current || phaseRef.current !== "speaking") return;
-      startRecording();
+      void startRecording();
     });
   }, [setPhaseSafe, speak, startRecording, totalQuestions]);
   const askQuestionRef = useRef(askQuestion);
@@ -499,6 +1050,17 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const beginWithSession = useCallback(async (nextSession: Session, first: InterviewQuestion, index: number) => {
     sessionRef.current = nextSession;
     setSession(nextSession);
+    // Flush microphone diagnostics captured before the interview existed.
+    const queued = diagQueueRef.current.splice(0, diagQueueRef.current.length);
+    for (const item of queued) {
+      void fetch(`/api/interview/${nextSession.interviewId}/diagnostics`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: item.event, details: sanitizeDiagnostics(item.details) }),
+        cache: "no-store",
+        keepalive: true,
+      }).catch(() => undefined);
+    }
     await connectRoom(nextSession);
     const isFinalPhase = index >= totalQuestions;
     setFinale(isFinalPhase);
@@ -513,6 +1075,13 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     }
     setError("");
     setMicDenied(false);
+    // Ask for the microphone inside this click, before any network request.
+    const mic = await ensureMicrophone();
+    if (!mic.ok) {
+      setError(mic.message ?? "Your microphone is not ready.");
+      setMessage("");
+      return;
+    }
     setPhaseSafe("connecting");
     setMessage("Preparing your private interview room…");
     try {
@@ -530,7 +1099,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       setMessage("");
       disconnect();
     }
-  }, [audioEnabled, beginWithSession, disconnect, setPhaseSafe]);
+  }, [audioEnabled, beginWithSession, disconnect, ensureMicrophone, setPhaseSafe]);
 
   const handleTryAgain = useCallback(() => {
     sessionRef.current = null;
@@ -557,6 +1126,11 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       return;
     }
     setError("");
+    const mic = await ensureMicrophone();
+    if (!mic.ok) {
+      setError(mic.message ?? "Your microphone is not ready.");
+      return;
+    }
     setPhaseSafe("connecting");
     setMessage("Reconnecting to your interview room…");
     try {
@@ -569,7 +1143,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       setPhaseSafe("error");
       disconnect();
     }
-  }, [audioEnabled, beginWithSession, disconnect, resume, setPhaseSafe]);
+  }, [audioEnabled, beginWithSession, disconnect, ensureMicrophone, resume, setPhaseSafe]);
 
   const reconnectSession = useCallback(async (active: Session) => {
     setPhaseSafe("connecting");
@@ -588,7 +1162,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
       const { blob, durationMs, index } = retryRef.current;
       void uploadAnswer(blob, durationMs, index);
     } else if (phase === "ready") {
-      startRecording();
+      void startRecording();
     } else if (sessionRef.current) {
       void reconnectSession(sessionRef.current).catch((retryError) => {
         if (!mountedRef.current) return;
@@ -609,7 +1183,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
     setAudioError("");
     setMessage(`Question ${indexRef.current + 1} of ${totalQuestions}. Listen, then answer naturally.`);
     speak(question.text, () => {
-      if (phaseRef.current === "speaking") startRecording();
+      if (phaseRef.current === "speaking") void startRecording();
     });
   }, [question, setPhaseSafe, speak, startRecording, totalQuestions]);
 
@@ -628,7 +1202,9 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
   const remaining = Math.max(0, maxSeconds - elapsedMs / 1000);
   const progress = Math.min(1, elapsedMs / (maxSeconds * 1000));
   const circumference = 2 * Math.PI * 54;
-  const canSubmit = phase === "recording" && elapsedMs >= minSeconds * 1000 && spokeRef.current;
+  // The level meter never blocks submitting: the server transcription decides
+  // whether the answer contained speech.
+  const canSubmit = phase === "recording" && elapsedMs >= minSeconds * 1000;
   const orbTone = phase === "recording" ? "recording" : phase === "speaking" ? "speaking" : phase === "processing" ? "processing" : "idle";
   const orbClasses = {
     idle: "from-[#7bf8e7] via-[#2ee6c8] to-[#0f9f92] shadow-[0_0_80px_rgba(46,230,200,.35)]",
@@ -682,16 +1258,35 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                 {!audioEnabled ? <button type="button" onClick={enableAudio} disabled={audioUnlocking} className="inline-flex items-center gap-3 rounded-full border border-[#8dfff0]/40 bg-[#2ee6c8]/[.08] px-6 py-4 text-sm font-semibold text-[#b9f7ec] transition hover:bg-[#2ee6c8]/[.15] disabled:opacity-60">
                   {audioUnlocking ? "Checking audio…" : "Tap to enable audio"}
                 </button> : <>
-                  <button type="button" onClick={() => void (resume ? handleResume() : handleStart())} className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full bg-gradient-to-r from-[#8dfff0] to-[#2ee6c8] px-7 py-4 text-sm font-semibold text-[#04211d] transition hover:shadow-[0_0_40px_rgba(46,230,200,.45)]">
+                  <button type="button" onClick={() => void (resume ? handleResume() : handleStart())} disabled={micStatus !== "ready"} className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full bg-gradient-to-r from-[#8dfff0] to-[#2ee6c8] px-7 py-4 text-sm font-semibold text-[#04211d] transition hover:shadow-[0_0_40px_rgba(46,230,200,.45)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none">
                     <MicIcon className="h-5 w-5" />
                     {resume ? "Resume interview" : "Start interview"}
                     <span aria-hidden="true" className="transition group-hover:translate-x-0.5">→</span>
                   </button>
-                  <p role="status" className="max-w-xs text-[11px] leading-5 text-[#9dfff2]">Audio is enabled. The first question will play before microphone recording starts.</p>
+                  <p role="status" className="max-w-xs text-[11px] leading-5 text-[#9dfff2]">{micStatus === "ready" ? "Audio and microphone are ready. The first question will play, then recording starts automatically." : "Enable your microphone below to start the interview."}</p>
                 </>}
               </div>
               {audioError && <p role="alert" className="mt-3 rounded-lg border border-rose-300/20 bg-rose-400/[.06] px-3 py-2 text-xs leading-5 text-rose-100">{audioError}</p>}
-              <p className="mt-3 max-w-xl text-[11px] leading-5 text-slate-500">Microphone access is required. Allow it when your browser asks. If audio does not play, the interview will wait so you can enable or replay it before answering.</p>
+              {micEnvironment && !micEnvironment.ok && <p role="alert" className="mt-3 max-w-xl rounded-lg border border-rose-300/30 bg-rose-400/[.08] px-3 py-2 text-xs font-medium leading-5 text-rose-100">{micEnvironment.message}</p>}
+              {audioEnabled && (
+                <div className="mt-5 max-w-xl">
+                  <MicPanel
+                    status={micStatus}
+                    error={micError}
+                    environment={micEnvironment}
+                    devices={micDevices}
+                    selected={selectedMic}
+                    levelRef={levelRef}
+                    quiet={micQuiet}
+                    listening={false}
+                    processing={micProcessing}
+                    onEnable={() => void enableMicrophone()}
+                    onSelect={(deviceId) => void selectMicrophone(deviceId)}
+                    onProcessing={(processing) => void changeMicProcessing(processing)}
+                  />
+                </div>
+              )}
+              <p className="mt-3 max-w-xl text-[11px] leading-5 text-slate-500">The microphone needs an HTTPS connection and your permission. We ask for it before the interview so your first answer is never interrupted.</p>
               <p className="mt-6 max-w-xl border-t border-white/[.07] pt-4 text-[10px] leading-5 text-slate-500">
                 By starting, you consent to this interview being recorded and transcribed for onboarding review. Recordings are private to authorised Gamdir reviewers and are never published.
               </p>
@@ -836,7 +1431,7 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
                       <span className="h-2 w-2 rounded-sm bg-current" /> {canSubmit ? (finale ? "Submit question" : "Submit answer") : `Keep speaking · ${Math.max(0, Math.ceil(minSeconds - elapsedMs / 1000))}s`}
                     </button>
                   ) : phase === "ready" ? (
-                    <button type="button" onClick={startRecording} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]"><MicIcon className="h-4 w-4" /> Start answer</button>
+                    <button type="button" onClick={() => void startRecording()} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]"><MicIcon className="h-4 w-4" /> Start answer</button>
                   ) : phase === "error" && audioNeedsRetry ? (
                     <button type="button" onClick={retryAudioPlayback} className="inline-flex items-center gap-2 rounded-full bg-[#2ee6c8] px-6 py-3 text-sm font-semibold text-[#04211d] transition hover:bg-[#8dfff0]">Tap to enable audio and replay</button>
                   ) : phase === "error" && !finale ? (
@@ -855,6 +1450,24 @@ export function InterviewStudio({ resume, totalQuestions, maxSeconds, minSeconds
             </div>
 
             <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[.08] bg-[radial-gradient(circle_at_50%_20%,rgba(46,230,200,.08),rgba(10,21,32,.9))] p-5">
+              <div className="mb-5 w-full">
+                <MicPanel
+                  compact
+                  status={micStatus}
+                  error={micError}
+                  environment={micEnvironment}
+                  devices={micDevices}
+                  selected={selectedMic}
+                  levelRef={levelRef}
+                  quiet={micQuiet}
+                  listening={phase === "recording"}
+                  processing={micProcessing}
+                  disabled={phase === "recording" || phase === "processing"}
+                  onEnable={() => void enableMicrophone()}
+                  onSelect={(deviceId) => void selectMicrophone(deviceId)}
+                  onProcessing={(processing) => void changeMicProcessing(processing)}
+                />
+              </div>
               <div className="relative grid h-44 w-44 place-items-center">
                 <span aria-hidden="true" className={`gd-halo absolute inset-0 rounded-full border ${orbTone === "recording" ? "border-[#fb7185]/30" : orbTone === "speaking" ? "border-[#9b7bff]/30" : "border-[#2ee6c8]/25"}`} />
                 <svg className="absolute inset-0 -rotate-90" viewBox="0 0 120 120" aria-hidden="true">
