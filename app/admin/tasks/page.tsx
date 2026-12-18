@@ -74,7 +74,17 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
   const tasks = (tasksResult.data ?? []) as TaskRow[];
   const total = tasks[0]?.total_count ? Number(tasks[0].total_count) : 0;
   const categories = categoriesResult.data ?? [];
-  const workers = (workersResult.data ?? []) as AssignableWorker[];
+  const workerRows = (workersResult.data ?? []) as Omit<AssignableWorker, "tier_level">[];
+  // Enrich only the admin-authorized worker list; do not change the search RPC's
+  // return contract or assume approval automatically grants a paid-task tier.
+  const tiersResult = workerRows.length
+    ? await db.from("gamdir_profiles").select("id,tier_level").in("id", workerRows.map((worker) => worker.user_id)).limit(500)
+    : { data: [], error: null };
+  const tiers = new Map((tiersResult.data ?? []).map((profile) => [profile.id, profile.tier_level]));
+  const workers: AssignableWorker[] = workerRows.map((worker) => {
+    const tierLevel = tiersResult.error ? null : tiers.get(worker.user_id);
+    return { ...worker, tier_level: typeof tierLevel === "number" && Number.isInteger(tierLevel) && tierLevel >= 0 && tierLevel <= 5 ? tierLevel : null };
+  });
   const pending = pendingResult.error ? null : pendingResult.count ?? 0;
   const mediaErrorsResult = await db.from("gamdir_task_media_errors")
     .select("id,task_id,assignment_id,user_id,media_kind,error_code,attempts,last_reported_at")
@@ -101,6 +111,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
       {params.error && <AdminNotice key={`error-${params.error}`} error message={adminErrorCopy[params.error] ?? "The task operation was not completed."} />}
       {notice && <AdminNotice key={`updated-${params.updated}-${params.count}-${params.mail}`} error={false} message={notice} />}
       {(tasksResult.error || categoriesResult.error) && <ErrorBanner>The task library could not be loaded completely. Refresh before creating or assigning work.</ErrorBanner>}
+      {(workersResult.error || tiersResult.error) && <ErrorBanner>Worker eligibility could not be verified. Refresh before assigning paid work.</ErrorBanner>}
 
       <section aria-label="Library summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="p-4"><p className="font-mono text-[10px] uppercase tracking-[.14em] text-slate-500">Open tasks</p><p className="mt-2 font-mono text-2xl text-white">{openResult.error ? "—" : openResult.count ?? 0}</p></Card>
@@ -129,7 +140,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
           <label className="min-w-0 text-xs text-slate-300">Status<select name="status" defaultValue={status} className={fieldClass}><option value="">All statuses</option><option value="open">Open</option><option value="archived">Archived</option></select></label>
           <label className="min-w-0 text-xs text-slate-300">Tier<select name="tier" defaultValue={tier >= 1 && tier <= 3 ? String(tier) : ""} className={fieldClass}><option value="">All tiers</option><option value="1">Tier 1</option><option value="2">Tier 2</option><option value="3">Tier 3</option></select></label>
           <button className="rounded-lg border border-white/12 px-4 py-2.5 text-xs text-slate-300 transition hover:text-white">Filter</button>
-          {(query || category || status || tier) && <Link href="/admin/tasks" className="pb-2.5 text-[11px] text-slate-500 hover:text-white">Clear</Link>}
+          {(query || category || status || Number.isFinite(tier)) && <Link href="/admin/tasks" className="pb-2.5 text-[11px] text-slate-500 hover:text-white">Clear</Link>}
         </form>
 
         {tasksResult.error ? (
@@ -191,7 +202,7 @@ export default async function TaskLibraryPage({ searchParams }: { searchParams: 
                               requires_upload: task.requires_upload,
                             }}
                           />
-                          <AssignTaskDialog taskId={task.id} taskTitle={task.title} taskStatus={task.status} taskKind={task.task_kind} workers={workers} />
+                          <AssignTaskDialog taskId={task.id} taskTitle={task.title} taskStatus={task.status} taskKind={task.task_kind} taskTier={task.tier_requirement} isSample={task.is_sample} workers={workers} />
                           <Link href={`/admin/tasks/${task.id}`} className="rounded-lg border border-white/10 px-3 py-2 text-[11px] text-amber-100 hover:border-amber-300/30">Assignments / Release</Link>
                           <ArchiveTaskButton taskId={task.id} archived={task.status === "archived"} />
                           {task.task_kind === "standard" && <TaskMarketplaceVisibilityButton taskId={task.id} visible={task.marketplace_visible} />}

@@ -37,6 +37,21 @@ export function assignmentEligibility(input: AssignmentEligibilityInput): { ok: 
   return { ok: true, reason: null };
 }
 
+/** UI guidance only: the database tier trigger remains authoritative. */
+export function assignmentTierEligibility(workerTier: unknown, taskTier: unknown, isSample: boolean): { ok: boolean; reason: string | null } {
+  if (isSample) return { ok: true, reason: null };
+  if (typeof workerTier !== "number" || !Number.isInteger(workerTier) || workerTier < 0 || workerTier > 5) {
+    return { ok: false, reason: "The worker’s tier could not be verified. Refresh before assigning paid work." };
+  }
+  if (typeof taskTier !== "number" || !Number.isInteger(taskTier) || taskTier < 1 || taskTier > 3) {
+    return { ok: false, reason: "The task’s tier requirement could not be verified. Refresh before assigning paid work." };
+  }
+  if (workerTier < taskTier) {
+    return { ok: false, reason: `This task requires Tier ${taskTier}; this worker is Tier ${workerTier}. Choose an eligible worker or review a promotion in User Management.` };
+  }
+  return { ok: true, reason: null };
+}
+
 /** Converts an HTML date input (YYYY-MM-DD) into an end-of-day ISO timestamp. */
 export function dueDateToIso(value: string | null | undefined): string | null {
   const trimmed = (value ?? "").trim();
@@ -57,6 +72,7 @@ export function formatDueDate(value: string | null | undefined) {
 export function assignmentErrorMessage(message: string | undefined) {
   const value = message ?? "";
   if (value.includes("task_not_open")) return "That task is not open. Restore it before assigning.";
+  if (value.includes("task_tier_required")) return "This worker does not meet the task’s tier requirement. Choose an eligible worker or review a promotion in User Management.";
   if (value.includes("worker_not_qualified")) return "That worker has not completed voice interview and document approval.";
   if (value.includes("worker_inactive")) return "That account is banned and cannot receive tasks.";
   if (value.includes("worker_must_be_contributor")) return "Administrator accounts cannot be assigned worker tasks.";

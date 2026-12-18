@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { assignTask, setTaskArchived, setTaskMarketplaceVisibility } from "@/app/admin/actions";
 import { Modal, SubmitButton } from "@/components/admin/dialog";
 import { fieldClass, primaryButton, quietButton, secondaryButton } from "@/components/admin/ui";
+import { assignmentTierEligibility } from "@/lib/task-assignment";
 
 export type AssignableWorker = {
   user_id: string;
@@ -15,13 +16,16 @@ export type AssignableWorker = {
   active_assignments: number;
   qualified: boolean;
   identity_status: string | null;
+  tier_level: number | null;
 };
 
-export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, workers }: {
+export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, taskTier, isSample, workers }: {
   taskId: string;
   taskTitle: string;
   taskStatus: string;
   taskKind: "standard" | "voice_conversation";
+  taskTier: number;
+  isSample: boolean;
   workers: AssignableWorker[];
 }) {
   const [open, setOpen] = useState(false);
@@ -36,6 +40,8 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
 
   const closed = taskStatus !== "open";
   const voiceTask = taskKind === "voice_conversation";
+  const selectedWorker = workers.find((worker) => worker.user_id === selected);
+  const selectedEligibility = assignmentTierEligibility(selectedWorker?.tier_level, taskTier, isSample);
 
   return (
     <>
@@ -52,6 +58,11 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
         <form action={assignTask} className="space-y-5">
           <input type="hidden" name="task_id" value={taskId} />
           <input type="hidden" name="user_id" value={selected} />
+
+          <p className="text-xs leading-5 text-slate-400">
+            {isSample ? "Practice task: no paid-task tier requirement." : `Paid task: Tier ${taskTier} or higher required. Approval and tier promotion are separate decisions.`}
+            {!isSample && <> <Link href="/admin/users" className="text-[#8bf1e2] hover:underline">Review tiers in User Management →</Link></>}
+          </p>
 
           <div>
             <div className="flex flex-wrap items-end justify-between gap-2">
@@ -78,9 +89,11 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
                     </>
                   ) : "No approved or verified worker matches that search."}
                 </div>
-              ) : filtered.map((worker) => (
-                <label key={worker.user_id} className={`flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2.5 transition ${selected === worker.user_id ? "bg-[#2ee6c8]/[.08]" : "hover:bg-white/[.03]"}`}>
-                  <input type="radio" name="worker_choice" value={worker.user_id} checked={selected === worker.user_id} onChange={() => setSelected(worker.user_id)} className="mt-1 h-4 w-4 accent-[#2ee6c8]" />
+              ) : filtered.map((worker) => {
+                const eligibility = assignmentTierEligibility(worker.tier_level, taskTier, isSample);
+                return (
+                <label key={worker.user_id} className={`flex items-start gap-3 rounded-lg px-3 py-2.5 transition ${eligibility.ok ? "cursor-pointer" : "cursor-not-allowed opacity-60"} ${selected === worker.user_id ? "bg-[#2ee6c8]/[.08]" : "hover:bg-white/[.03]"}`}>
+                  <input type="radio" name="worker_choice" value={worker.user_id} checked={selected === worker.user_id} onChange={() => setSelected(worker.user_id)} disabled={!eligibility.ok} className="mt-1 h-4 w-4 accent-[#2ee6c8]" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm text-white">{worker.display_name || "Name not provided"}</span>
                     <span className="block truncate text-[11px] text-slate-400">{worker.email}</span>
@@ -88,11 +101,14 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
                       <span className={`rounded border px-1.5 py-0.5 ${worker.qualified ? "border-[#2ee6c8]/30 bg-[#2ee6c8]/[.08] text-[#8bf1e2]" : "border-amber-300/30 bg-amber-300/[.08] text-amber-100"}`}>
                         {worker.qualified ? "Fully qualified" : `Approved · ${worker.identity_status ?? "verified"}`}
                       </span>
+                      <span>{worker.tier_level === null ? "Tier unavailable" : `Tier ${worker.tier_level}`}</span>
                       <span>{worker.certificate_id ? `Cert ${worker.certificate_id}` : "No certificate ID"} · Score {worker.assessment_score == null ? "—" : `${worker.assessment_score}/10`} · {worker.active_assignments} active</span>
                     </span>
+                    {!eligibility.ok && <span className="mt-1 block text-[11px] leading-5 text-amber-200">{eligibility.reason}</span>}
                   </span>
                 </label>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -111,7 +127,7 @@ export function AssignTaskDialog({ taskId, taskTitle, taskStatus, taskKind, work
             <p className="text-[11px] leading-5 text-slate-500">Only this worker will see the task under My Assigned Tasks. A Resend notification is sent on assignment.</p>
             <div className="flex gap-2">
               <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-xs text-slate-400 hover:text-white">Cancel</button>
-              <SubmitButton className={primaryButton} pendingLabel="Assigning…" disabled={!selected || closed || voiceTask}>Assign task</SubmitButton>
+              <SubmitButton className={primaryButton} pendingLabel="Assigning…" disabled={!selectedWorker || !selectedEligibility.ok || closed || voiceTask}>Assign task</SubmitButton>
             </div>
           </div>
         </form>

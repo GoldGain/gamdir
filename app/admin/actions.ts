@@ -604,13 +604,13 @@ export async function assignTask(formData: FormData) {
   const userId = clean(formData, "user_id", 80);
   const dueDate = clean(formData, "due_date", 10);
   const note = clean(formData, "note", 600);
-  if (!taskId || !userId) redirect(`${TASKS}?error=assignment#tasks`);
+  if (!isTaskControlId(taskId) || !isTaskControlId(userId)) redirect(`${TASKS}?error=assignment_invalid#tasks`);
 
   const dueAt = dueDateToIso(dueDate);
-  if (dueDate && !dueAt) redirect(`${TASKS}?error=assignment#tasks`);
+  if (dueDate && !dueAt) redirect(`${TASKS}?error=assignment_due_date#tasks`);
 
   const { data: task } = await adminDb().from("gamdir_tasks").select("title,status").eq("id", taskId).maybeSingle();
-  const { error } = await adminDb().rpc("admin_assign_gamdir_task", {
+  const { data: assignmentId, error } = await adminDb().rpc("admin_assign_gamdir_task", {
     p_admin_id: adminId,
     p_task_id: taskId,
     p_user_id: userId,
@@ -618,6 +618,10 @@ export async function assignTask(formData: FormData) {
     p_note: note || null,
   });
   if (error) {
+    if (error.message.includes("task_tier_required")) redirect(`${TASKS}?error=assignment_tier#tasks`);
+    if (error.message.includes("assignment_due_date_invalid")) redirect(`${TASKS}?error=assignment_due_date#tasks`);
+    if (error.message.includes("worker_not_found")) redirect(`${TASKS}?error=assignment_worker_missing#tasks`);
+    if (error.message.includes("task_not_found")) redirect(`${TASKS}?error=assignment_task_missing#tasks`);
     if (error.message.includes("worker_not_qualified")) redirect(`${TASKS}?error=assignment_qualified#tasks`);
     if (error.message.includes("worker_inactive")) redirect(`${TASKS}?error=assignment_inactive#tasks`);
     if (error.message.includes("worker_must_be_contributor")) redirect(`${TASKS}?error=assignment_admin#tasks`);
@@ -627,6 +631,8 @@ export async function assignTask(formData: FormData) {
     if (error.message.includes("assignment_already_active")) redirect(`${TASKS}?error=assignment_active#tasks`);
     if (error.message.includes("paid_work_protected")) redirect(`${TASKS}?error=task_release_paid#tasks`);
     if (error.message.includes("admin_required")) redirect("/dashboard");
+    // Keep provider details, credentials and worker notes out of logs and URLs.
+    console.error("Gamdir task assignment RPC failed", { code: error.code, taskId });
     redirect(`${TASKS}?error=assignment#tasks`);
   }
 
@@ -637,6 +643,7 @@ export async function assignTask(formData: FormData) {
       to: contact.email,
       userId,
       kind: "task_assigned",
+      relatedId: assignmentId,
       data: { workerName: contact.displayName, taskTitle: task?.title ?? "Assigned task", dueDate: dueAt ? new Date(dueAt).toLocaleDateString("en-US", { dateStyle: "medium" }) : null },
     });
     mail = mailParam(delivery);
