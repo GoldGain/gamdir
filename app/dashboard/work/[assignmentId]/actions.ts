@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { adminDb } from "@/lib/db";
 import { currentUserId } from "@/lib/session";
-import type { EvidenceFile, KeypointAnnotation, LidarBoxAnnotation, MediaSegment, PolygonAnnotation, SubmissionPayload, TextSpan, BoxAnnotation } from "@/lib/task-work";
+import { activeSubmissionAnnotations, type EvidenceFile, type KeypointAnnotation, type LidarBoxAnnotation, type MediaSegment, type PolygonAnnotation, type SubmissionPayload, type TextSpan, type BoxAnnotation } from "@/lib/task-work";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -126,14 +126,10 @@ export async function submitTaskWork(input: {
   const spans = cleanSpans(input.spans, Math.max(0, Number(input.sourceLength) || 0));
   const segments = cleanSegments(input.segments);
   const evidence = cleanEvidence(input.evidence);
+  const annotations = activeSubmissionAnnotations({ workType: input.workType, annotationTool: input.annotationTool, boxes, polygons, keypoints, lidarBoxes, spans, segments });
   const payload: SubmissionPayload = {
     version: 1,
-    boxes,
-    polygons,
-    keypoints,
-    lidarBoxes,
-    spans,
-    segments,
+    ...annotations,
     transcript: cleanText(input.transcript, 8000),
     overallNotes: cleanText(input.notes, 4000),
     rubric: cleanText(input.rubric, 2000),

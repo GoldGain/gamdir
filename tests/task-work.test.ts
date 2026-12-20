@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
+  activeSubmissionAnnotations,
   instructionSteps,
   normalizeLabelSet,
   normalizeWorkType,
@@ -71,6 +72,29 @@ test("submission validation enforces the tool-specific minimum", () => {
   assert.match(validateSubmission({ ...base, workType: "video", evidence: [file] })!, /uploading a file alone/i);
   assert.equal(validateSubmission({ ...base, workType: "image", boxes: [box()], requiresUpload: true, evidence: [file] }), null);
   assert.match(validateSubmission({ ...base, workType: "image", boxes: [box({ width: 1 })] })!, /too small/i);
+});
+
+test("submission payload excludes stale annotations from inactive tools on resubmission", () => {
+  const legacy = box({ label: "organ" });
+  const polygons = Array.from({ length: 14 }, (_, index) => ({
+    id: `p${index}`,
+    points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }],
+    label: index % 2 === 0 ? "road" : "water",
+    closed: true,
+  }));
+  const selected = activeSubmissionAnnotations({
+    workType: "image",
+    annotationTool: "polygon",
+    boxes: [legacy],
+    polygons,
+    keypoints: [],
+    lidarBoxes: [],
+    spans: [],
+    segments: [],
+  });
+  assert.deepEqual(selected.boxes, []);
+  assert.equal(selected.polygons?.length, 14);
+  assert.ok(selected.polygons?.every((polygon) => ["road", "urban_area", "water"].includes(polygon.label)));
 });
 
 test("CSV parser handles quotes, escaped quotes and embedded newlines", () => {

@@ -127,6 +127,33 @@ export type SubmissionPayload = {
   version: number;
 };
 
+/**
+ * Keep only the annotation array for the active workspace. Revision drafts can
+ * contain hidden annotations from a previous tool or task schema; carrying
+ * those forward can make a valid current-surface submission fail label checks.
+ */
+export function activeSubmissionAnnotations(input: {
+  workType: string;
+  annotationTool: string | null;
+  boxes: BoxAnnotation[];
+  polygons: PolygonAnnotation[];
+  keypoints: KeypointAnnotation[];
+  lidarBoxes: LidarBoxAnnotation[];
+  spans: TextSpan[];
+  segments: MediaSegment[];
+}): Pick<SubmissionPayload, "boxes" | "polygons" | "keypoints" | "lidarBoxes" | "spans" | "segments"> {
+  const empty = { boxes: [], polygons: [], keypoints: [], lidarBoxes: [], spans: [], segments: [] };
+  if (input.workType === "image") {
+    if (input.annotationTool === "polygon") return { ...empty, polygons: input.polygons };
+    if (input.annotationTool === "keypoint") return { ...empty, keypoints: input.keypoints };
+    if (input.annotationTool === "lidar") return { ...empty, lidarBoxes: input.lidarBoxes };
+    return { ...empty, boxes: input.boxes };
+  }
+  if (input.workType === "text" || input.workType === "response") return { ...empty, spans: input.spans };
+  if (input.workType === "audio" || input.workType === "video") return { ...empty, segments: input.segments };
+  return empty;
+}
+
 export type EvidenceFile = { path: string; name: string; size: number; type: string };
 
 export function validateSubmission(input: {
